@@ -20,6 +20,11 @@ and it runs on an emulated BBC Micro beside it.
 * Share your entire program as a URL
 * Export to external emulator for interactive use
 
+The Share dialog also opens the program in [Archimedes Live](https://archi.medes.live/), which runs BBC BASIC V on
+emulated Acorn Archimedes machines. A program whose lines all have numbers is used as it is. One that mixes numbered
+and unnumbered lines is renumbered (as 10, 20, 30 and so on, with `GOTO` targets updated), so its line numbers there can
+differ from the editor's.
+
 ### Links that ask for sound
 
 Browsers allow sound only after a click or key press, so a link can't turn it on by itself. With `?sound` in the
@@ -68,6 +73,16 @@ expressions: after assembling with `DIM D% 99:P%=D%:[...]`, `D%` to `P%-1`, or `
 dialog shows the bytes and the text, and picks out each &0A and &0D, which can break a program line, so the code or data
 can be changed to avoid them. On the Master 128 it can also read shadow RAM, where the screen is in a shadow mode. More
 in [docs/debugger.md](docs/debugger.md#save-memory-copying-bytes-into-a-program).
+
+### Disc export
+
+The Disc button in the Share dialog downloads `owletExport.ssd`, a DFS disc with the program as `PROGRAM`, a `!BOOT`
+that runs it on SHIFT+BREAK, and `SCREEN`: the screen as the emulator was showing it when the button was pressed.
+`MODE 5:*LOAD SCREEN` (in the mode the disc was taken in) shows the picture again.
+
+Only the screen's contents are saved, not the mode, the palette (`VDU 19`) or the scroll position. On a Master in a
+shadow mode, load it in the matching non-shadow mode instead (`MODE 1` for `MODE 129`). The details are in
+[docs/disc-export.md](docs/disc-export.md).
 
 ## Share your creations with the BBC Micro Bot Mastodon community
 
@@ -144,6 +159,7 @@ and how the highlighter is checked against the real ROM in
   checked against the ROM.
 - [docs/rom-deviations.md](docs/rom-deviations.md): every place Owlet is stricter or more lenient than the ROM on
   purpose.
+- [docs/disc-export.md](docs/disc-export.md): what the exported disc's `SCREEN` file holds, mode by mode.
 - [docs/development.md](docs/development.md): building, testing, and changing Owlet.
 
 ## Known Issues
