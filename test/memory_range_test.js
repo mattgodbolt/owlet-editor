@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
 import {TestMachine} from "jsbeeb/src/test-machine";
+import {MachineSession} from "jsbeeb/machine-session";
 import {installBasic} from "jsbeeb/src/basic-loader";
 import {AndyView, MainView, ShadowView} from "jsbeeb/src/paging";
 import {
@@ -162,8 +163,6 @@ describe("Shadow RAM on the Master", () => {
         expect([...readRange(cpu, ProgramView, screen)]).toEqual([0x11, 0x22]);
         expect([...readRange(cpu, MainView, screen)]).toEqual([0x11, 0x22]);
         expect(String.fromCharCode(...readRange(cpu, ShadowView, screen))).toBe("HI");
-        expect(screenIsShadow(cpu, screen)).toBe(true);
-        expect(screenIsShadow(cpu, {start: 0x8000, end: 0x8001})).toBe(false);
         const bank = memoryViews(cpu).find(({label}) => /^Bank/.test(label)).view;
         expect([...readRange(cpu, bank, screen)]).toEqual([0x11, 0x22]);
     });
@@ -176,9 +175,72 @@ describe("Shadow RAM on the Master", () => {
         expect(seesScreen()).toBe(true);
         expect(peekView(cpu, ProgramView, 0x7000)).toBe(0x5a);
     });
+});
 
-    it("says the screen is not shadow RAM in a mode that is not", async () => {
-        const {cpu} = await ran("Master", ["MODE 7", "END"]);
-        expect(screenIsShadow(cpu, screen)).toBe(false);
-    });
+describe("Warning that the screen is in shadow RAM", () => {
+    // A real video, as TestMachine has none: the mode's screen memory comes from its IC32 wrap and CRTC start.
+    async function shown(machine, mode) {
+        const session = new MachineSession(machine);
+        await session.initialise();
+        await session.boot();
+        await session.loadBasic(`MODE ${mode}\nEND`);
+        await session.type("RUN");
+        await session.runUntilPrompt();
+        return session._machine.processor;
+    }
+
+    it.each([
+        [
+            "MODE 135",
+            [
+                [0x3000, 0x3001, false],
+                [0x7bff, 0x7bff, false],
+                [0x7c00, 0x7fff, true],
+                [0x7000, 0x7c00, true],
+                [0x8000, 0x8001, false],
+            ],
+        ],
+        [
+            "MODE 132",
+            [
+                [0x3000, 0x57ff, false],
+                [0x5800, 0x5801, true],
+            ],
+        ],
+        [
+            "MODE 129",
+            [
+                [0x2fff, 0x2fff, false],
+                [0x3000, 0x3001, true],
+                [0x7000, 0x7001, true],
+                [0x8000, 0x8001, false],
+            ],
+        ],
+    ])(
+        "is given on the Master only over the memory of %s",
+        async (mode, cases) => {
+            const cpu = await shown("Master", mode.slice(5));
+            for (const [start, end, expected] of cases)
+                expect([start, end, screenIsShadow(cpu, {start, end})]).toEqual([
+                    start,
+                    end,
+                    expected,
+                ]);
+        },
+        60000,
+    );
+
+    it.each([
+        ["Master", 7],
+        ["Master", 1],
+        ["B", 1],
+        ["B", 7],
+    ])(
+        "is never given on the %s in MODE %i, which is not shadow RAM",
+        async (machine, mode) => {
+            const cpu = await shown(machine, mode);
+            expect(screenIsShadow(cpu, {start: 0x3000, end: 0x7fff})).toBe(false);
+        },
+        60000,
+    );
 });

@@ -154,8 +154,8 @@ and `!`, and what the dialog has always copied. The other choices show what is n
   nothing in them are left out.
 - On the Master 128 only, as the Model B has no shadow RAM: **ANDY** (&8000 to &8FFF), **Main RAM** and **Shadow
   RAM** (both &3000 to &7FFF). In a shadow screen mode such as `MODE 135` the screen is in shadow RAM, while the
-  program reads and writes main RAM at the same addresses, so the dialog says so when the range covers the screen and
-  Shadow RAM is not chosen.
+  program reads and writes main RAM at the same addresses, so the dialog says so when the range covers part of the mode's screen
+  memory (&7C00 to &7FFF in MODE 7 and `MODE 135`, down to &3000 in a 20K mode) and Shadow RAM is not chosen.
 
 Outside the addresses a choice covers, it reads as the program sees memory. Nothing is read with side effects: a
 hardware register that cannot be read without changing it (in &FC00 to &FEFF) reads as &FF.

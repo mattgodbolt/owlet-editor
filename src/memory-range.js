@@ -12,6 +12,7 @@ import {
     viewedBank,
     viewsFor,
 } from "jsbeeb/src/paging";
+import {screenMemory} from "./disc-export";
 import {evaluate, ExpressionError} from "./memory-expression";
 
 export const ProgramView = PagedView;
@@ -96,9 +97,15 @@ export function peekView(cpu, view, address) {
 export const readRange = (cpu, view, {start, end}) =>
     Uint8Array.from({length: end - start + 1}, (_, i) => peekView(cpu, view, start + i));
 
-/** Whether the video is showing shadow RAM, which the program's view does not read, over some of `start` to `end`. */
+/**
+ * Whether the video is showing shadow RAM, which the program's view does not read, over some of `start` to `end`: the
+ * mode's screen memory, from its base to &7FFF (MODE 7's 1K at &7C00 to the big modes' 20K at &3000).
+ */
 export const screenIsShadow = (cpu, {start, end}) =>
-    cpu.model.isMaster && !!cpu.videoDisplayPage && start < ShadowEnd && end >= ShadowStart;
+    cpu.model.isMaster &&
+    !!cpu.videoDisplayPage &&
+    start < ShadowEnd &&
+    end >= screenMemory(cpu).base;
 
 /**
  * The text the clipboard gets for `bytes`: each as the character BBC BASIC shows it as, which for the control codes and
