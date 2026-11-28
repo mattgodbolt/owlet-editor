@@ -41,9 +41,9 @@ const OnTargets = {
     procedure: "BASIC ignores everything after the procedure call here, up to the next comma",
 };
 
-const EmptyTargetPicked = "This target of the list is empty, and the value picks it";
+const emptyTargetPicked = value => `ON ${value} picks this target, but it is empty, so BASIC stops`;
 const emptyTargetUnpicked = error =>
-    `This target of the list is empty: BASIC never reads it unless the value picks it, and then stops (BASIC: ${error})`;
+    `This target is empty. BASIC only reads it if the ON value picks it, and then stops (BASIC: ${error})`;
 
 const names = text => new Set(text.split(" "));
 export const NoArgument = names(
@@ -1086,7 +1086,7 @@ export class Recogniser {
     markEmptyTarget(procedures, position, picked) {
         const error = procedures ? "ON syntax" : "No such variable";
         const token = this.peek();
-        if (picked === position) this.fail(error, token, undefined, EmptyTargetPicked);
+        if (picked === position) this.fail(error, token, undefined, emptyTargetPicked(picked));
         if (token.kind !== "end") this.stricter(token, emptyTargetUnpicked(error));
     }
 
