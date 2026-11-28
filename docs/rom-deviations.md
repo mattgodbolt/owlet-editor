@@ -138,8 +138,8 @@ BASIC does, and shows as an error.
 - **A `DEF` that does not start a line** (`X=1:DEFPROCa`, `IF X THEN DEFFNa=1`, `REPEAT DEF PROCa`). BASIC looks for the
   `DEF` of a `PROC` or `FN` only at the start of each line, after any spaces (Owlet drops tabs, and an explicit line
   number does not count, as every stored line has one), so a `DEF` anywhere else defines nothing and a call to it stops
-  with `No such FN/PROC`. A `DEF` that BASIC runs skips the rest of its line, `ELSE` included, and one in a branch an `IF`
-  does not take leaves the rest up to the `ELSE` to be read, so neither stops, on BASIC II and IV (recorded on both
+  with `No such FN/PROC`. A `DEF` that BASIC runs skips the rest of its line, `ELSE` included, and one in a branch an
+  `IF` does not take leaves the rest up to the `ELSE` to be read, so neither stops, on BASIC II and IV (recorded on both
   ROMs as `def-not-at-start-392`; the calls need a program, so are probed with a script rather than recorded). The
   `DEF` is red, with a hover that says so, and what follows it up to an `ELSE` or the end of the line is not read as
   the definition (it is never read by BASIC as one), so a mistake there is not marked. A `DEF PROC` or `DEF FN` with no
