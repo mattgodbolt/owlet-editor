@@ -47,9 +47,8 @@ const OnTargets = {
     procedure: "BASIC ignores everything after the procedure call here, up to the next comma",
 };
 
-const emptyTargetPicked = value => `ON ${value} picks this target, but it is empty, so BASIC stops`;
-const emptyTargetUnpicked = error =>
-    `This target is empty. BASIC only reads it if the ON value picks it, and then stops (BASIC: ${error})`;
+const emptyTarget = error =>
+    `This target is empty, and BASIC stops if the ON value picks it (BASIC: ${error})`;
 
 const names = text => new Set(text.split(" "));
 export const NoArgument = names(
@@ -1036,23 +1035,18 @@ export class Recogniser {
             }
             return this.statement();
         }
-        const valueStart = this.peek();
         this.expression();
-        // The value is known only where it is a plain number.
-        const picked =
-            this.last === valueStart && /^\d+$/.test(valueStart.text) ? Number(valueStart.text) : 0;
         if (!this.isKeyword(...this.dialect.onBranches)) this.failBeforeKeyword("ON syntax");
         const branch = this.next();
         const procedures = branch.kw.keyword === "PROC";
         let nameless = procedures && !this.named();
         let from = this.peek().start;
-        let position = 1;
         // A sole empty target with no ELSE stops whatever the value, and is the error the expression gives.
         const soleEmpty = this.atEnd() && !this.elseFollows();
         const emptyFirst = !procedures && !soleEmpty && this.emptyTarget();
         let target = null;
         if (emptyFirst) {
-            this.markEmptyTarget(procedures, position, picked);
+            this.markEmptyTarget(procedures);
         } else {
             try {
                 target = this.onTarget(procedures);
@@ -1077,9 +1071,8 @@ export class Recogniser {
             if (!this.isPunct(",")) return;
             this.next();
             from = this.peek().start;
-            position++;
             if (this.emptyTarget()) {
-                this.markEmptyTarget(procedures, position, picked);
+                this.markEmptyTarget(procedures);
                 continue;
             }
             if (procedures && !this.isKeyword("PROC")) break;
@@ -1101,13 +1094,12 @@ export class Recogniser {
         return this.isPunct(",") || this.atEnd();
     }
 
-    // The empty target ends at the token here: an error if the value picks it, else marked as stricter than BASIC,
-    // except at the end of the line, where the target may still be typed.
-    markEmptyTarget(procedures, position, picked) {
-        const error = procedures ? "ON syntax" : "No such variable";
+    // The empty target ends at the token here, marked as stricter than BASIC except at the end of the line, where the
+    // target may still be typed.
+    markEmptyTarget(procedures) {
         const token = this.peek();
-        if (picked === position) this.fail(error, token, undefined, emptyTargetPicked(picked));
-        if (token.kind !== "end") this.stricter(token, emptyTargetUnpicked(error));
+        if (token.kind !== "end")
+            this.stricter(token, emptyTarget(procedures ? "ON syntax" : "No such variable"));
     }
 
     // A PROC in an ON list with no name, which BASIC reads only if the value picks it.

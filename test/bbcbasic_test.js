@@ -2621,43 +2621,41 @@ describe("Syntax markers", () => {
         );
     });
     // BASIC counts commas to the target the value picks and reads only that one, so an empty target stops it (No such
-    // variable, or ON syntax for PROC) only if the value picks it. The mark is an error where a number picks it, and
-    // otherwise stricter than the ROM, on the token that ends the empty target; nothing at the end of the line, where
-    // the target may still be typed. Where the only target is empty and no ELSE follows, every value stops.
+    // variable, or ON syntax for PROC) only if the value picks it. The mark is always stricter than the ROM, on the
+    // token that ends the empty target; nothing at the end of the line, where the target may still be typed. Where the
+    // only target is empty and no ELSE follows, every value stops.
     describe.each([
         ["BASIC II", ModelBDialect, verdicts],
         ["BASIC IV", BasicIVDialect, masterVerdicts],
     ])("an empty target in an ON GOTO or GOSUB list on %s", (_, dialect, table) => {
-        const Picked = n =>
-            `ON ${n} picks this target, but it is empty, so BASIC stops (BASIC: No such variable)`;
-        const Unpicked =
-            "This target is empty. BASIC only reads it if the ON value picks it, and then stops (BASIC: No such variable)";
-        const {Error: Stops, Warning: EndsTooSoon} = MarkerSeverity;
+        const Empty =
+            "This target is empty, and BASIC stops if the ON value picks it (BASIC: No such variable)";
+        const {Error: Stops} = MarkerSeverity;
         const Nothing = "ok";
         const Stop = "No such variable";
         describe.each(["GOTO", "GOSUB"])("%s", keyword => {
             it.each([
-                ["ON 2 K10,,20", Stop, [[Stops, ",20", Picked(2)]]],
-                ["ON 2 K10, ,20", Stop, [[Stops, ",20", Picked(2)]]],
-                ["ON 1 K ,10", Stop, [[Stops, ",10", Picked(1)]]],
-                ["ON 3 K10,20,,", Stop, [[Stops, ",", Picked(3)]]],
-                ["ON 2 K10, ELSE PRINT", Stop, [[Stops, ",", Picked(2)]]],
-                ["ON 1 K ELSE PRINT", Stop, [[Stops, "K", Picked(1)]]],
-                ["ON 2 K10,", Stop, [[EndsTooSoon, ",", Picked(2)]]],
-                ["ON 1 K10,,20", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON 3 K10,,20", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON 1 K10,,20 ELSE PRINT", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON 3 K10, ,20", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON X K10,,20", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON 2 K ,10", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON 3 K,10,20", Nothing, [[Stops, ",", Unpicked]]],
-                ["ON X K ,10", Stop, [[Stops, ",", Unpicked]]],
-                ["ON 1 K10, ELSE PRINT", Nothing, [[Stops, "ELSE", Unpicked]]],
-                ["ON 2 K ELSE PRINT", Nothing, [[Stops, "ELSE", Unpicked]]],
-                ["ON 2 K10,20,,", Nothing, [[Stops, ",", Unpicked]]],
+                ["ON 2 K10,,20", Stop, [[Stops, ",", Empty]]],
+                ["ON 2 K10, ,20", Stop, [[Stops, ",", Empty]]],
+                ["ON 1 K ,10", Stop, [[Stops, ",", Empty]]],
+                ["ON 3 K10,20,,", Stop, [[Stops, ",", Empty]]],
+                ["ON 2 K10, ELSE PRINT", Stop, [[Stops, "ELSE", Empty]]],
+                ["ON 1 K ELSE PRINT", Stop, [[Stops, "ELSE", Empty]]],
+                ["ON 2 K10,", Stop, []],
+                ["ON 1 K10,,20", Nothing, [[Stops, ",", Empty]]],
+                ["ON 3 K10,,20", Nothing, [[Stops, ",", Empty]]],
+                ["ON 1 K10,,20 ELSE PRINT", Nothing, [[Stops, ",", Empty]]],
+                ["ON 3 K10, ,20", Nothing, [[Stops, ",", Empty]]],
+                ["ON X K10,,20", Nothing, [[Stops, ",", Empty]]],
+                ["ON 2 K ,10", Nothing, [[Stops, ",", Empty]]],
+                ["ON 3 K,10,20", Nothing, [[Stops, ",", Empty]]],
+                ["ON X K ,10", Stop, [[Stops, ",", Empty]]],
+                ["ON 1 K10, ELSE PRINT", Nothing, [[Stops, "ELSE", Empty]]],
+                ["ON 2 K ELSE PRINT", Nothing, [[Stops, "ELSE", Empty]]],
+                ["ON 2 K10,20,,", Nothing, [[Stops, ",", Empty]]],
                 ["ON 1 K10,", Nothing, []],
                 ["ON X K10,", Nothing, []],
-                ["ON 2 K10,,20 ELSE PRINT", Stop, [[Stops, ",20", Picked(2)]]],
+                ["ON 2 K10,,20 ELSE PRINT", Stop, [[Stops, ",", Empty]]],
             ])("%s", (template, verdict, expected) => {
                 const text = template.replace("K", keyword);
                 assert.strictEqual(table.get(text), verdict, text);
@@ -2679,22 +2677,20 @@ describe("Syntax markers", () => {
     });
     // The same on BASIC IV's ON PROC list, which says ON syntax; BASIC II has no ON PROC.
     describe("an empty target in an ON PROC list on BASIC IV", () => {
-        const Picked = n =>
-            `ON ${n} picks this target, but it is empty, so BASIC stops (BASIC: ON syntax)`;
-        const Unpicked =
-            "This target is empty. BASIC only reads it if the ON value picks it, and then stops (BASIC: ON syntax)";
-        const {Error: Stops, Warning: EndsTooSoon} = MarkerSeverity;
+        const Empty =
+            "This target is empty, and BASIC stops if the ON value picks it (BASIC: ON syntax)";
+        const {Error: Stops} = MarkerSeverity;
         it.each([
-            ["ON 2 PROCp,,PROCq", "ON syntax", [[Stops, ",PROCq", Picked(2)]]],
-            ["ON 2 PROCp, ,PROCq", "ON syntax", [[Stops, ",PROCq", Picked(2)]]],
-            ["ON 2 PROCp, ELSE PRINT", "ON syntax", [[Stops, ",", Picked(2)]]],
-            ["ON 3 PROCp,PROCq,,", "ON syntax", [[Stops, ",", Picked(3)]]],
-            ["ON 2 PROCp,", "ON syntax", [[EndsTooSoon, ",", Picked(2)]]],
-            ["ON 1 PROCp,,PROCq", "ok", [[Stops, ",", Unpicked]]],
-            ["ON 1 PROCp,,PROCq ELSE PRINT", "ok", [[Stops, ",", Unpicked]]],
-            ["ON X PROCp,,PROCq", "ok", [[Stops, ",", Unpicked]]],
-            ["ON 1 PROCp, ELSE PRINT", "ok", [[Stops, "ELSE", Unpicked]]],
-            ["ON 1 PROCp,PROCq,,", "ok", [[Stops, ",", Unpicked]]],
+            ["ON 2 PROCp,,PROCq", "ON syntax", [[Stops, ",", Empty]]],
+            ["ON 2 PROCp, ,PROCq", "ON syntax", [[Stops, ",", Empty]]],
+            ["ON 2 PROCp, ELSE PRINT", "ON syntax", [[Stops, "ELSE", Empty]]],
+            ["ON 3 PROCp,PROCq,,", "ON syntax", [[Stops, ",", Empty]]],
+            ["ON 2 PROCp,", "ON syntax", []],
+            ["ON 1 PROCp,,PROCq", "ok", [[Stops, ",", Empty]]],
+            ["ON 1 PROCp,,PROCq ELSE PRINT", "ok", [[Stops, ",", Empty]]],
+            ["ON X PROCp,,PROCq", "ok", [[Stops, ",", Empty]]],
+            ["ON 1 PROCp, ELSE PRINT", "ok", [[Stops, "ELSE", Empty]]],
+            ["ON 1 PROCp,PROCq,,", "ok", [[Stops, ",", Empty]]],
             ["ON 1 PROCp,", "ok", []],
             ["ON X PROCp,", "ok", []],
             ["ON 1 PROCp,PROCq,", "ok", []],

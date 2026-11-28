@@ -49,8 +49,9 @@ describe("Lexer", () => {
 });
 
 // Lines BASIC II rejects that the recogniser does not mark: false-valids are measured, not gated (see
-// docs/highlighting.md). A "(" after a space can belong to a FN or PROC call or not, depending on its DEF.
-const KnownGaps = ["X=FNf (1)", "PROCp (1)", 'LIST IF "a"'];
+// docs/highlighting.md). A "(" after a space can belong to a FN or PROC call or not, depending on its DEF. An empty ON
+// target at the end of the line is not marked, as it may still be typed.
+const KnownGaps = ["X=FNf (1)", "PROCp (1)", 'LIST IF "a"', "ON 2 GOTO10,", "ON 2 GOSUB10,"];
 
 // Lines BASIC II runs that are marked on purpose (see docs/rom-deviations.md): anything but a comment after a complete
 // assembler instruction, a character in a mnemonic that is not a letter but that BASIC reads as one, and an ELSE that

@@ -132,11 +132,11 @@ BASIC does, and shows as an error.
 - **An empty target in an `ON ... GOTO`, `GOSUB` or (BASIC IV) `PROC` list** (`ON X GOTO 10,,30`, `ON X GOTO ,20`,
   `ON X PROCp,,PROCq`). BASIC counts commas to the target the value picks and reads only that one, so an empty target
   stops it (`No such variable`, or `ON syntax` in a `PROC` list) only if the value picks it, and is otherwise never
-  read (`ON 1 GOTO 10,,30` runs; recorded on both ROMs in `on-empty-target-387`). It is an error, as BASIC's, where the
-  value is a plain number that picks it (`ON 2 GOTO 10,,30`) or where it is the only target and no `ELSE` follows, so
-  every value stops. Anywhere else it is red as a probable mistake, on the token that ends the empty target (a comma,
-  the `ELSE` or the `:`), with a hover that says BASIC stops there if the value picks it. At the end of the line it is
-  not marked, since the target may still be typed.
+  read (`ON 1 GOTO 10,,30` runs; recorded on both ROMs in `on-empty-target-387`). It is an error, as BASIC's, where it is the
+  only target and no `ELSE` follows, so every value stops. Anywhere else it is red as a probable mistake, whatever the
+  value, on the token that ends the empty target (a comma, the `ELSE` or the `:`), with a hover that says BASIC stops
+  there if the value picks it. At the end of the line it is not marked, since the target may still be typed, so
+  `ON 2 GOTO 10,` is a known gap.
 - **`DEF PROC` or `DEF FN` with no name** (`DEF PROC`, `DEF FN(X)=X`, `DEF PROC:X=1`). BASIC skips a `DEF`, so these run
   without error on BASIC II and IV (recorded on both ROMs), but a call needs its name straight after `PROC` or `FN`
   (without one it stops with `Bad call`), so nothing can call the definition. The `PROC` or `FN` is red, with a hover

@@ -22,6 +22,10 @@ const stops = (text, dialect) =>
 
 // Lines BASIC IV runs that are marked on purpose (see docs/rom-deviations.md): what follows a complete instruction is
 // ignored, and an ELSE that no IF is waiting for.
+// Lines BASIC IV rejects that the recogniser does not mark: an empty ON target at the end of the line, where it may
+// still be typed.
+const KnownGaps = ["ON 2 GOTO10,", "ON 2 GOSUB10,", "ON 2 PROCp,", "ON 3 PROCp,PROCq,"];
+
 const StricterThanRom = [
     "[OPT0:STAPAGE:]",
     "[OPT0:LDAGET:]",
@@ -243,6 +247,7 @@ describe("BASIC IV", () => {
         assert.deepStrictEqual(
             wrongRows(MasterVerdicts, {
                 stricter: StricterThanRom,
+                gaps: KnownGaps,
                 dialect: BasicIVDialect,
             }),
             [],
