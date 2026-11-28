@@ -135,6 +135,16 @@ BASIC does, and shows as an error.
   that says so. Where the line ends there and the cursor is at its end nothing is red yet, as the name may still be
   typed. Text that only looks like a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists
   these as STRICTER.
+- **A `DEF` that does not start a line** (`X=1:DEFPROCa`, `IF X THEN DEFFNa=1`, `REPEAT DEF PROCa`). BASIC looks for the
+  `DEF` of a `PROC` or `FN` only at the start of each line, after any spaces (Owlet drops tabs, and an explicit line
+  number does not count, as every stored line has one), so a `DEF` anywhere else defines nothing and a call to it stops
+  with `No such FN/PROC`. A `DEF` that BASIC runs skips the rest of its line, `ELSE` included, and one in a branch an `IF`
+  does not take leaves the rest up to the `ELSE` to be read, so neither stops, on BASIC II and IV (recorded on both
+  ROMs as `def-not-at-start-392`; the calls need a program, so are probed with a script rather than recorded). The
+  `DEF` is red, with a hover that says so, and what follows it up to an `ELSE` or the end of the line is not read as
+  the definition (it is never read by BASIC as one), so a mistake there is not marked. A `DEF PROC` or `DEF FN` with no
+  name in that place gets this mark alone, and the mark is there as soon as `DEF` is typed. Text that only looks like
+  a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists these as STRICTER.
 - **A `PROC` with no name in an `ON ... PROC` list** (BASIC IV; `ON X PROC,PROCb,PROC ELSE END`, `ON 2 PROC ELSE Y=1`).
   BASIC reads only the target it counts to, so a bare `PROC` stops with `Bad call` only if the value picks it:
   `ON 1 PROC,PROCp,PROC ELSE END` and `ON 3 PROC,PROCp,PROC ELSE END` stop, `ON 2 PROC,PROCp,PROC ELSE END` and
