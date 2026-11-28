@@ -50,7 +50,7 @@ BASIC does, and shows as an error.
   (recorded on both ROMs); the hover says that BASIC V, which is not emulated here, accepts one argument, with
   `GCOL C` meaning `GCOL 0,C` (from #340). The fix, "Insert 0, before the argument", is offered only where the
   statement then has no error (so not for `GCOL 1 2`). `GCOL 1,2,3` is a different error and has no fix.
-- **BASIC V statements** (`OFF`, `ON`, `MOVE BY`, `DRAW BY`, `POINT`, `POINT BY`, `ORIGIN`, `LINE`, `CIRCLE`,
+- **BASIC V statements** (`OFF`, `ON`, `WAIT`, `MOVE BY`, `DRAW BY`, `POINT`, `POINT BY`, `ORIGIN`, `LINE`, `CIRCLE`,
   `CIRCLE FILL`). BASIC II and IV stop at each with the error it has always had (`Syntax error`, `No such variable`,
   `Missing ,` or `Mistake`; recorded on both ROMs). The hover says that BASIC V accepts it (BASIC V is not emulated here)
   and the quick fix replaces the statement with the one that does the same, as listed in #348: `OFF` and `ON` become
@@ -61,6 +61,15 @@ BASIC does, and shows as an error.
   has and a Model B has with the GXR ROM fitted (checked by drawing on both, as on the Master), so they have a fix on
   BASIC IV and on a Model B with the GXR (the machine menu's default), and none on a Model B without it, where nothing
   is drawn. `ModelBDialect` is the Model B with the GXR and `ModelBNoGxrDialect` is without it; `dialectFor` picks one.
+  - `WAIT` waits for the next vertical sync in BASIC V. BASIC II and IV read it as a variable, so a `WAIT` that starts a
+    statement stops with `Mistake` (`WAIT:P."HELLO"`, `IF X% WAIT`, `X=1:WAIT`, `ELSE WAIT`; recorded on both ROMs in
+    `basic-v-wait-390`, as is `WAIT=1:PRINT WAIT`, which runs). The fix is `OSCLI"FX19"`, which both ROMs run and which
+    waits for the sync (five of them in a loop took 8 to 12 centiseconds), not the shorter `*FX19`: a `*` command runs
+    to the end of the line, so `WAIT:P."HELLO"` would lose the `PRINT`, and `IF X% WAIT` would become the product of
+    `X%` and a variable `FX19` (#390). It is offered only where the line with it has no error, so not for
+    `REPEAT WAIT UNTIL 1` (BASIC needs a `:` before `UNTIL` after `OSCLI"FX19"`), and not where `WAIT` has something
+    after it (`WAIT 5`) or is part of a longer name (`WAITING`, `WAIT%`). A program that assigns `WAIT` gets the fix
+    on a bare `WAIT` statement all the same, which stops whatever the variable holds.
   - `BY` is the BASIC V word only where the ROM stops. In BASIC II and IV it is a variable, so `MOVE BY -1,2`,
     `MOVE BY+1,2`, `MOVE BY!1,2`, `MOVE BY?1,2`, `MOVE BY(1),2` (an array element) and the same with `*`, `/`, `^`, `<`,
     `>`, `=`, `AND`, `OR`, `EOR`, `DIV` or `MOD` run on both ROMs, as does `DRAW BY`; they have no error and so no fix (but see the warning for `-` below).
@@ -128,6 +137,21 @@ BASIC does, and shows as an error.
   every value stops. Anywhere else it is red as a probable mistake, on the token that ends the empty target (a comma,
   the `ELSE` or the `:`), with a hover that says BASIC stops there if the value picks it. At the end of the line it is
   not marked, since the target may still be typed.
+- **`DEF PROC` or `DEF FN` with no name** (`DEF PROC`, `DEF FN(X)=X`, `DEF PROC:X=1`). BASIC skips a `DEF`, so these run
+  without error on BASIC II and IV (recorded on both ROMs), but a call needs its name straight after `PROC` or `FN`
+  (without one it stops with `Bad call`), so nothing can call the definition. The `PROC` or `FN` is red, with a hover
+  that says so. Where the line ends there and the cursor is at its end nothing is red yet, as the name may still be
+  typed. Text that only looks like a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists
+  these as STRICTER.
+- **A `PROC` with no name in an `ON ... PROC` list** (BASIC IV; `ON X PROC,PROCb,PROC ELSE END`, `ON 2 PROC ELSE Y=1`).
+  BASIC reads only the target it counts to, so a bare `PROC` stops with `Bad call` only if the value picks it:
+  `ON 1 PROC,PROCp,PROC ELSE END` and `ON 3 PROC,PROCp,PROC ELSE END` stop, `ON 2 PROC,PROCp,PROC ELSE END` and
+  `ON 2 PROC ELSE Y=1` run (recorded on the Master). Every bare `PROC` of the list is red wherever a `PROC` could be
+  valid, as `IF0PROC` is ([red even where it cannot run](highlighting.md#what-red-means)), since it is a latent bug.
+  Where every value stops (one target and no `ELSE` after it on the line) it is the ordinary `Bad call` error; in the
+  other lists it is marked as stricter than the ROM, on the `PROC`, and the text after it is not also marked as
+  ignored. As above, the last `PROC` of a line being typed is not red until the cursor leaves. BASIC II has no
+  `ON ... PROC`. The oracle lists these as STRICTER.
 - **`ON ERROR LOCAL`** (and its abbreviations, `ON ERROR LOC.`). It is BASIC V syntax, which BASIC II and IV accept with
   another meaning: `ON ERROR` takes the rest of the line as the handler, so the handler is the statement `LOCAL`. An
   error unwinds any procedure before the handler runs, so `LOCAL` is outside one even if the `ON ERROR` was inside a

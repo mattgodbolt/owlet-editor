@@ -20,6 +20,11 @@ and it runs on an emulated BBC Micro beside it.
 * Share your entire program as a URL
 * Export to external emulator for interactive use
 
+The Share dialog also opens the program in [Archimedes Live](https://archi.medes.live/), which runs BBC BASIC V on
+emulated Acorn Archimedes machines. A program whose lines all have numbers is used as it is. One that mixes numbered
+and unnumbered lines is renumbered (as 10, 20, 30 and so on, with `GOTO` targets updated), so its line numbers there can
+differ from the editor's.
+
 ### Links that ask for sound
 
 Browsers allow sound only after a click or key press, so a link can't turn it on by itself. With `?sound` in the
@@ -117,6 +122,8 @@ Each has a hover saying what BASIC actually does. They include:
   never reads the `E1`;
 - an empty target in an `ON X GOTO`, `GOSUB` or `PROC` list, as in `ON X GOTO 10,,30`, which BASIC stops at only if the
   value picks it;
+- a `DEF PROC` or `DEF FN` with no name, which BASIC skips but nothing can call, and a `PROC` with no name in an
+  `ON ... PROC` list, which BASIC stops at only if the value picks it;
 - a string where BASIC wants a number, or the other way round, as in `X=1+"A"`, which BASIC only rejects
   (`Type mismatch`) when it runs the line.
 
