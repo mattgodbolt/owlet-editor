@@ -135,8 +135,10 @@ BASIC does, and shows as an error.
   read (`ON 1 GOTO 10,,30` runs; recorded on both ROMs in `on-empty-target-387`). It is an error, as BASIC's, where it is the
   only target and no `ELSE` follows, so every value stops. Anywhere else it is red as a probable mistake, whatever the
   value, on the token that ends the empty target (a comma, the `ELSE` or the `:`), with a hover that says BASIC stops
-  there if the value picks it. At the end of the line it is not marked, since the target may still be typed, so
-  `ON 2 GOTO 10,` is a known gap.
+  there if the value picks it. At the end of the line (`ON 2 GOTO 10,`) the target may still be typed, so the mark is
+  a warning, as for any line that ends too soon, on the empty span after the last comma, which is where the target
+  goes. It is there for every value, including the ones BASIC runs (`ON 1 GOTO 10,`), and the oracle takes it as
+  stricter than the ROM.
 - **`DEF PROC` or `DEF FN` with no name** (`DEF PROC`, `DEF FN(X)=X`, `DEF PROC:X=1`). BASIC skips a `DEF`, so these run
   without error on BASIC II and IV (recorded on both ROMs), but a call needs its name straight after `PROC` or `FN`
   (without one it stops with `Bad call`), so nothing can call the definition. The `PROC` or `FN` is red, with a hover

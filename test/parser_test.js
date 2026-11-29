@@ -49,9 +49,8 @@ describe("Lexer", () => {
 });
 
 // Lines BASIC II rejects that the recogniser does not mark: false-valids are measured, not gated (see
-// docs/highlighting.md). A "(" after a space can belong to a FN or PROC call or not, depending on its DEF. An empty ON
-// target at the end of the line is not marked, as it may still be typed.
-const KnownGaps = ["X=FNf (1)", "PROCp (1)", 'LIST IF "a"', "ON 2 GOTO10,", "ON 2 GOSUB10,"];
+// docs/highlighting.md). A "(" after a space can belong to a FN or PROC call or not, depending on its DEF.
+const KnownGaps = ["X=FNf (1)", "PROCp (1)", 'LIST IF "a"'];
 
 // Lines BASIC II runs that are marked on purpose (see docs/rom-deviations.md): anything but a comment after a complete
 // assembler instruction, a character in a mnemonic that is not a letter but that BASIC reads as one, and an ELSE that
@@ -476,7 +475,7 @@ describe("ELSE that no IF is waiting for", () => {
 describe("Text BASIC ignores in an ON list", () => {
     const ignored = (text, dialect = ModelBDialect) =>
         programProblems(readLines(text, dialect))
-            .filter(problem => problem.stricter)
+            .filter(problem => problem.stricter && !problem.unfinished)
             .map(({start, end, code}) => [text.slice(start, end), code]);
     const SpaceBeforeElse = "space-before-keyword";
     const IgnoredInList = "ignored-in-on-list";
@@ -688,6 +687,51 @@ describe("Text that is wrong, not unfinished", () => {
         ["IF A THEN PRINT:FOR I:NEXT", ["I"]],
     ])("%s should be red", (text, expected) => {
         assert.deepStrictEqual(red(text), expected);
+    });
+});
+
+// A line that ends where BASIC wants more has an empty span just after its last token, where the missing text goes. Any
+// other unfinished text has a real range, as Monaco widens an empty range in the middle of a line to the word there.
+describe("Where an unfinished line is marked", () => {
+    const spans = text =>
+        programProblems(readLines(text, ModelBDialect))
+            .filter(problem => problem.unfinished)
+            .map(({start, end}) => [start, end]);
+    it.each([
+        ["GOTO", 4],
+        ["GOTO ", 4],
+        ["GOTO   ", 4],
+        ["XYZ=", 4],
+        ["XYZ= ", 4],
+        ["X=1:GOTO", 8],
+        ["10 FOR I=1 TO ", 13],
+        ["A$=LEFT$(X$", 11],
+        ["PRINT (1+", 9],
+        ["[OPT0:LDA #", 11],
+        ["ON 2 GOTO10,", 12],
+        ["ON 2 GOTO10, ", 12],
+    ])("%j should be empty, at offset %i", (text, at) => {
+        assert.deepStrictEqual(spans(text), [[at, at]]);
+    });
+    it.each([
+        ["PRI", [0, 3]],
+        ["ENDP", [0, 4]],
+        ["X=1 AN", [4, 6]],
+        ["FOR I=1 TO", [8, 10]],
+        ["[LD", [1, 3]],
+        ['PRINT "HI', [6, 9]],
+        ["PRINT &", [6, 7]],
+        ["A$=LEFT$()", [9, 10]],
+        ["A$=LEFT$(X$)", [11, 12]],
+    ])("%j should have a range, %j", (text, range) => {
+        assert.deepStrictEqual(spans(text), [range]);
+    });
+    it("should have an error, with a range, where the statement stops before the end of the line", () => {
+        for (const text of ["GOTO:PRINT 1", "X=1+:PRINT", "X=RND(1,2", "[OPT0:LDA #\\x"]) {
+            const [problem] = programProblems(readLines(text, ModelBDialect));
+            assert.strictEqual(problem.unfinished, false, text);
+            assert.ok(problem.start < problem.end, text);
+        }
     });
 });
 

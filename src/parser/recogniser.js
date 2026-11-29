@@ -331,7 +331,8 @@ export class Recogniser {
     }
 
     // An error at the end of a statement is shown on its last token, and one straight after a name that BASIC did not
-    // read as an abbreviation (H.TO, where HIMEM cannot be followed by a letter) on the name.
+    // read as an abbreviation (H.TO, where HIMEM cannot be followed by a letter) on the name. A line that ends where
+    // BASIC wants more is marked after its last token (`eol`), where the missing text goes.
     mark(failure, statementStart, assembling) {
         let {token} = failure;
         const {message, explanation, code, fix} = failure;
@@ -346,6 +347,13 @@ export class Recogniser {
         // What is missing goes after the marked token, rather than in its place, where the mark moved back from the end
         // of the statement, and always for a string's closing quote and the digits after a &.
         const missingAfter = movedBack || MissingAfterOperand.has(message);
+        const eol =
+            unfinished &&
+            !hole &&
+            movedBack &&
+            token.kind === "end" &&
+            this.endsLine() &&
+            !this.completable(this.last, statementStart, assembling);
         if (movedBack) token = this.last;
         const tokens = this.lexer.tokens;
         const before = tokens[tokens.lastIndexOf(token) - 1];
@@ -358,6 +366,7 @@ export class Recogniser {
             end: marked.end,
             unfinished,
             hole,
+            eol,
             missingAfter,
             ...(explanation && {explanation}),
             ...(code && {code}),
@@ -375,6 +384,11 @@ export class Recogniser {
                 first.invalid = second.invalid = true;
         }
         return problem;
+    }
+
+    // Whether nothing but spaces follows the last token read.
+    endsLine() {
+        return this.last !== null && !this.lexer.text.slice(this.last.end).trim();
     }
 
     // BASIC never reads past the token it stopped at, so the rest of the statement, up to the next colon or ELSE (or
@@ -1097,12 +1111,21 @@ export class Recogniser {
         return this.isPunct(",") || this.atEnd();
     }
 
-    // The empty target ends at the token here, marked as stricter than BASIC except at the end of the line, where the
-    // target may still be typed.
+    // The empty target ends at the token here, marked as stricter than BASIC; at the end of the line, where the target
+    // may still be typed, it is unfinished, after the comma.
     markEmptyTarget(procedures) {
         const token = this.peek();
-        if (token.kind !== "end")
-            this.stricter(token, emptyTarget(procedures ? "ON syntax" : "No such variable"));
+        const message = emptyTarget(procedures ? "ON syntax" : "No such variable");
+        if (token.kind !== "end") return this.stricter(token, message);
+        this.problems.push({
+            message,
+            token: this.last,
+            end: this.last.end,
+            unfinished: true,
+            hole: false,
+            eol: true,
+            stricter: true,
+        });
     }
 
     // A PROC in an ON list with no name, which BASIC reads only if the value picks it.

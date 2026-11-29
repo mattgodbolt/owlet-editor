@@ -47,8 +47,15 @@ text alone, apart from the statement being typed (below).
   it is read as written, and red if it is still wrong. Suggested by Olly Betts on #200.
 - **Markers**: about half a second after the last edit (until then the old markers stay, moving with the text), a
   statement BASIC would stop at gets an error squiggle on its red text, and an unfinished line gets a warning squiggle:
-  at its end, or at the token where the statement stopped when something is missing from the middle. Both come from the
-  recogniser that colours the text. The message is the ROM's own error text (`Mistake`, `Syntax error`, `No TO`,
+  where the statement stopped. A line that ends where BASIC wants more (`GOTO`, `XYZ=`, `FOR I=1 TO `, `ON 2 GOTO 10,`)
+  has an empty span just after its last token (the marker's start and end are the same column), which is where the
+  missing text goes: Monaco draws it about one character wide at the end of the line, shows the hover over the last
+  character, and F8 puts the cursor exactly there, so typing carries on the line. Spaces after the last token do not
+  move it. Every other unfinished mark has a real range, because Monaco widens an empty range in the middle of a line
+  to the word at that position: a word or mnemonic that could grow (`PRI`, `[LD`, `FOR I=1 TO`, where `TO` could be
+  `TOP`), an unterminated string, a `&` with no digits, and something missing from the
+  middle (at the token where the statement stopped). Both come from the recogniser that colours the
+  text. The message is the ROM's own error text (`Mistake`, `Syntax error`, `No TO`,
   `Missing ,`, `Missing "` and so on) where the recogniser knows it; the recorded rows in `test/rom/verdicts` are
   checked against it, and where the ROM's wording depends on context (a call's arguments) there is no text rather than
   a guess. Markers depend on the cursor more than the colours do: the line the cursor is on is not marked as
@@ -160,6 +167,9 @@ The oracle and the tests hold the highlighter to these rules:
   any such statement that the ROM accepts (there must be none), outside the text BASIC skips. Where a statement is
   unfinished at a `)`, some insertion there should make the ROM accept it; the oracle does not check that, so check
   it with the ROM by hand when the fillers in `src/parser/recogniser.js` change.
+  The one unfinished mark that is also stricter than the ROM, the empty target at the end of an `ON` list, is an
+  unfinished line where the ROM rejects it and STRICTER, not UNFINISHED-BUT-VALID, where the value picks another
+  target and the ROM runs it.
 - **Stricter than the ROM only on purpose.** The exceptions are
   [the deliberate deviations](rom-deviations.md#deliberate-deviations-from-the-rom); each is a row of the recorded
   tables listed as stricter than the ROM in its test, and the oracle reports them as STRICTER, apart from the

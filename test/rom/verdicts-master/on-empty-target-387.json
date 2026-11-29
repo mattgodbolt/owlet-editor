@@ -93,5 +93,15 @@
   ["ON 1 PROC ,,PROCq", "Bad call", "on-empty-target-387"],
   ["ON X PROCp,,PROCq", "ok", "on-empty-target-387"],
   ["ON X PROCp,", "ok", "on-empty-target-387"],
-  ["ON X PROCp,,PROCq ELSE PRINT", "ok", "on-empty-target-387"]
+  ["ON X PROCp,,PROCq ELSE PRINT", "ok", "on-empty-target-387"],
+  ["ON 2 GOTO10, ", "No such variable", "on-empty-target-387"],
+  ["ON 2 GOTO ,", "No such variable", "on-empty-target-387"],
+  ["ON X% GOTO10,,20,30,", "ok", "on-empty-target-387"],
+  ["ON 1 GOTO10,20,", "ok", "on-empty-target-387"],
+  ["ON 2 GOSUB10, ", "No such variable", "on-empty-target-387"],
+  ["ON 2 GOSUB ,", "No such variable", "on-empty-target-387"],
+  ["ON X% GOSUB10,,20,30,", "ok", "on-empty-target-387"],
+  ["ON 1 GOSUB10,20,", "ok", "on-empty-target-387"],
+  ["ON 2 PROCp, ", "ON syntax", "on-empty-target-387"],
+  ["ON X% PROCp,,PROCq,PROCr,", "ok", "on-empty-target-387"]
 ]
