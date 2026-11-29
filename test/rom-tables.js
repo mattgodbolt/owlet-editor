@@ -61,9 +61,14 @@ export function wrongRows(rows, {stricter = [], gaps = [], lenient = [], dialect
         const problems = programProblems(readLines(text, dialect));
         if (verdict === "ok") {
             // Text BASIC skips can be unfinished, as it can be wrong (see docs/highlighting.md). A span may be empty,
-            // where the line ends and the missing text goes. An empty target at the end of an ON list is unfinished
-            // and stricter, as it is when it is red: the ROM runs the line if the value picks another target.
-            const unfinished = problems.filter(problem => problem.unfinished && !problem.stricter);
+            // where the line ends and the missing text goes. An empty target at the end of an ON ... PROC list is unfinished
+            // and stricter, as it is when it is red: the ROM runs the line if the value picks another target. It is
+            // the empty span just after a comma; no other unfinished mark is exempt.
+            const emptyTarget = ({unfinished, stricter, start, end}) =>
+                unfinished && stricter && start === end && text[start - 1] === ",";
+            const unfinished = problems.filter(
+                problem => problem.unfinished && !emptyTarget(problem),
+            );
             const ends = unfinished.map(({start, end}) => [start, end]);
             // What is red on purpose says so, with a message.
             // Marks that touch are one red span.

@@ -2217,9 +2217,6 @@ describe("Syntax markers", () => {
             m.endColumn,
         ]);
     it("should show a line that ends too soon as information at its end", () => {
-        assert.deepStrictEqual(markers("GOTO"), [
-            [MarkerSeverity.Warning, Unfinished("a value", "GOTO", "No such variable"), 1, 5, 5],
-        ]);
         assert.deepStrictEqual(markers("10 FOR I=1 TO "), [
             [MarkerSeverity.Warning, Unfinished("a value", "TO", "No such variable"), 1, 14, 14],
         ]);
@@ -2258,6 +2255,8 @@ describe("Syntax markers", () => {
             ["REPEAT\nUNTIL", 2, 6],
             ["[OPT0:LDA #", 1, 12],
             ["[\nLDA #\n]", 2, 6],
+            ["ON 2 GOTO10,", 1, 13],
+            ["ON 2 GOTO10, ", 1, 13],
         ])("%j should be empty, at line %i column %i", (text, line, column) => {
             assert.deepStrictEqual(spans(text), [[Warning, line, column, line, column]]);
         });
@@ -2272,6 +2271,7 @@ describe("Syntax markers", () => {
         it.each([
             ["PRI", 1, 4],
             ["ENDP", 1, 5],
+            ["X=1 AN", 5, 7],
             ["FOR I=1 TO", 9, 11],
             ["[LD", 2, 4],
             ['PRINT "HI', 7, 10],
@@ -2286,6 +2286,7 @@ describe("Syntax markers", () => {
             ["GOTO:PRINT 1", 1, 5],
             ["X=1+:PRINT", 4, 5],
             ["X=RND(1,2", 8, 10],
+            ["[OPT0:LDA #\\x", 12, 14],
         ])("%j should keep a real range on its error, from column %i to %i", (text, from, to) => {
             assert.deepStrictEqual(spans(text), [[Stops, 1, from, 1, to]]);
         });

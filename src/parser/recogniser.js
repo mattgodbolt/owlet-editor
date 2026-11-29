@@ -353,7 +353,8 @@ export class Recogniser {
             !hole &&
             movedBack &&
             token.kind === "end" &&
-            this.endsLine() &&
+            this.last !== null &&
+            !this.lexer.text.slice(this.last.end).trim() &&
             !this.completable(this.last, statementStart, assembling);
         if (movedBack) token = this.last;
         const tokens = this.lexer.tokens;
@@ -385,11 +386,6 @@ export class Recogniser {
                 first.invalid = second.invalid = true;
         }
         return problem;
-    }
-
-    // Whether nothing but spaces follows the last token read.
-    endsLine() {
-        return this.last !== null && !this.lexer.text.slice(this.last.end).trim();
     }
 
     // BASIC never reads past the token it stopped at, so the rest of the statement, up to the next colon or ELSE (or

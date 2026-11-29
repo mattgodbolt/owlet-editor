@@ -137,8 +137,9 @@ BASIC does, and shows as an error.
   value, on the token that ends the empty target (a comma, the `ELSE` or the `:`), with a hover that says BASIC stops
   there if the value picks it. At the end of the line (`ON 2 GOTO 10,`) the target may still be typed, so the mark is
   a warning, as for any line that ends too soon, on the empty span after the last comma, which is where the target
-  goes. It is there for every value, including the ones BASIC runs (`ON 1 GOTO 10,`), and the oracle takes it as
-  stricter than the ROM.
+  goes. It is there for every value, including the ones BASIC runs (`ON 1 GOTO 10,`). For an `ON ... PROC` list the
+  oracle takes it as stricter than the ROM where the ROM runs the line (for `GOTO` and `GOSUB` it never reads the empty
+  target, so the oracle leaves it out).
 - **`DEF PROC` or `DEF FN` with no name** (`DEF PROC`, `DEF FN(X)=X`, `DEF PROC:X=1`). BASIC skips a `DEF`, so these run
   without error on BASIC II and IV (recorded on both ROMs), but a call needs its name straight after `PROC` or `FN`
   (without one it stops with `Bad call`), so nothing can call the definition. The `PROC` or `FN` is red, with a hover

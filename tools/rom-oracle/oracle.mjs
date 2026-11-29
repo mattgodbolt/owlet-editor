@@ -81,7 +81,7 @@ async function romVerdicts(texts) {
 // the ROM on purpose, or text the ROM ignores (junk after an assembler instruction or an ON target); and whether it is lenient on
 // purpose, which is where it read a COLOR as COLOUR, which BASIC II does not. A span is empty where the line ends and
 // the missing text goes; `deliberateEnds` are the unfinished ones that are also stricter (the empty target at the end
-// of an ON list, which the ROM runs if the value picks another target).
+// of an ON ... PROC list, which the ROM runs if the value picks another target).
 function highlighterVerdicts(texts) {
     return texts.map(text => {
         const tokens = highlightLine(text, dialect).tokens.filter(
@@ -254,6 +254,7 @@ async function main() {
         const deliberate = ([start, end]) =>
             highlighted[i].deliberateEnds.some(([from, to]) => from === start && to === end);
         // Where the ROM runs the statement, an end that is stricter on purpose is that, not a line that ends too soon.
+        // Only the ON ... PROC list reaches this: unread.mjs already covers the empty target of a GOTO or GOSUB list.
         const onlyDeliberate = r.rom === "valid" && ends.length > 0 && ends.every(deliberate);
         r.unfinished = ends.length > 0 && !onlyDeliberate;
         if (onlyDeliberate && !r.stricter) r.stricter = "end of line";

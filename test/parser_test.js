@@ -692,49 +692,6 @@ describe("Text that is wrong, not unfinished", () => {
 
 // A line that ends where BASIC wants more has an empty span just after its last token, where the missing text goes. Any
 // other unfinished text has a real range, as Monaco widens an empty range in the middle of a line to the word there.
-describe("Where an unfinished line is marked", () => {
-    const spans = text =>
-        programProblems(readLines(text, ModelBDialect))
-            .filter(problem => problem.unfinished)
-            .map(({start, end}) => [start, end]);
-    it.each([
-        ["GOTO", 4],
-        ["GOTO ", 4],
-        ["GOTO   ", 4],
-        ["XYZ=", 4],
-        ["XYZ= ", 4],
-        ["X=1:GOTO", 8],
-        ["10 FOR I=1 TO ", 13],
-        ["A$=LEFT$(X$", 11],
-        ["PRINT (1+", 9],
-        ["[OPT0:LDA #", 11],
-        ["ON 2 GOTO10,", 12],
-        ["ON 2 GOTO10, ", 12],
-    ])("%j should be empty, at offset %i", (text, at) => {
-        assert.deepStrictEqual(spans(text), [[at, at]]);
-    });
-    it.each([
-        ["PRI", [0, 3]],
-        ["ENDP", [0, 4]],
-        ["X=1 AN", [4, 6]],
-        ["FOR I=1 TO", [8, 10]],
-        ["[LD", [1, 3]],
-        ['PRINT "HI', [6, 9]],
-        ["PRINT &", [6, 7]],
-        ["A$=LEFT$()", [9, 10]],
-        ["A$=LEFT$(X$)", [11, 12]],
-    ])("%j should have a range, %j", (text, range) => {
-        assert.deepStrictEqual(spans(text), [range]);
-    });
-    it("should have an error, with a range, where the statement stops before the end of the line", () => {
-        for (const text of ["GOTO:PRINT 1", "X=1+:PRINT", "X=RND(1,2", "[OPT0:LDA #\\x"]) {
-            const [problem] = programProblems(readLines(text, ModelBDialect));
-            assert.strictEqual(problem.unfinished, false, text);
-            assert.ok(problem.start < problem.end, text);
-        }
-    });
-});
-
 // The text at each key of a line typed in front of `after`, with Monaco's auto-closing "(": a typed ")" goes over the
 // one it inserted.
 function keysTyped(typed, after = "") {
