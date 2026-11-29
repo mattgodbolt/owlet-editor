@@ -95,8 +95,7 @@ is red.
   still wrong.
 - **Hover over red text for the reason.** About half a second after you stop typing, red text gets an error squiggle,
   with BASIC's own message where Owlet knows it (`Mistake`, `Syntax error`, `No TO`, `Missing ,`...). F8 goes to the
-  next one, and shows it in a box under the line. The box closes when the program is replaced (New, an example,
-  Decode or Shrink), and once the problem is fixed and the cursor has left its line.
+  next one.
 - **The lightbulb offers a fix** where there is an obvious one (Alt+Enter does the same), such as "Insert : before ]"
   or "Replace x with X".
 - **Line numbers are checked**: a `GOTO`, `GOSUB`, `THEN`, `ELSE` or `RESTORE` to a line the program does not have
