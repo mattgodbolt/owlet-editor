@@ -40,11 +40,15 @@ text alone, apart from the statement being typed (below).
   `PRINT 2`). Words typed against the next word with no space (`IF A=1 TPRINT 2`, which is a name, `TPRINT`, and a
   number) are red until the space is typed.
 - **The statement being typed**: after an edit, the line the cursor is on is read as if it ended at the cursor, where
-  nothing but closing brackets comes between the cursor and a `:` or the end of the line, until the cursor leaves the
-  line (moving along it keeps that reading). So a statement typed in front of a `:` is not red while it is unfinished
-  (`FOR I=1 TO 10` in front of `:PRINT I:NEXT`, from `F` to `FOR I=1 TO `), nor is one typed before a `)` the editor
-  closed for you (`IF (X A`, where `A` could become `AND`, though `IF (X A)` is red). Once the cursor leaves the line
-  it is read as written, and red if it is still wrong. Suggested by Olly Betts on #200.
+  nothing but closing brackets comes between the cursor and a `:`, `ELSE`, `THEN` or the end of the line, until the
+  cursor leaves the line (moving along it keeps that reading). So a statement typed in front of a `:` or `ELSE` is not
+  red while it is unfinished (`FOR I=1 TO 10` in front of `:PRINT I:NEXT`, from `F` to `FOR I=1 TO `), nor is one typed
+  before a `)` the editor closed for you (`IF (X A`, where `A` could become `AND`, though `IF (X A)` is red). A `THEN`
+  does not end a statement, so it counts only in front of the condition of the innermost IF, the last one before the
+  cursor, if it has no `THEN` yet (`IF X AND ` in front of `THEN 100`, or of `THEN100`, which BASIC reads as the same;
+  `IF X THEN IF Y AND ` likewise); `A=1 ` in front of `THEN 5` is red, as nothing typed there can mend it. Once the
+  cursor leaves the line it is read as written, and red if it is still wrong. Suggested on #200; `ELSE` and `THEN`
+  added in the follow-up to #375.
 - **Markers**: about half a second after the last edit (until then the old markers stay, moving with the text), a
   statement BASIC would stop at gets an error squiggle on its red text, and an unfinished line gets a warning squiggle:
   where the statement stopped. A line that ends where BASIC wants more (`GOTO`, `XYZ=`, `FOR I=1 TO `, `ON 2 GOTO 10,`)
@@ -61,7 +65,9 @@ text alone, apart from the statement being typed (below).
   a guess. Markers depend on the cursor more than the colours do: the line the cursor is on is not marked as
   unfinished (it would blink with every key) until the cursor leaves it, and the statement being typed is read as the
   colours read it. An assembler block that is never closed is one error on
-  its `[`, not one per later line (the later lines are coloured as before). A syntax marker is left out where a warning
+  its `[`, not one per later line (the later lines are coloured as before). F8 shows a marker in a box under the line,
+  which closes when the program is replaced (New, an example, Decode or Shrink), and once the problem is fixed and the
+  cursor has left its line. A syntax marker is left out where a warning
   already covers the same text (`x == 3` has the warning about `==`). Quick fixes are offered only for warnings, never
   for a syntax marker, apart from an index register that BASIC II reads only in capitals (`LDA 42,x`, `STA (42),y`):
   "Replace x with X", offered only where the statement in capitals has no error and does not end too soon (not for

@@ -42,7 +42,11 @@ import {
     withMachine,
 } from "./machines";
 import {followImplicitLineNumbers} from "./renumber";
-import {fitMarkerWidgetToWrappedMessage} from "./marker-widget";
+import {
+    closeMarkerWidget,
+    dismissFixedProblem,
+    fitMarkerWidgetToWrappedMessage,
+} from "./marker-widget";
 import {makeUEF} from "./UEF";
 import {discImage} from "./disc-export";
 import {createVduReference} from "./vdu-reference";
@@ -283,6 +287,7 @@ export class OwletEditor {
             .prop("hidden", !summary)
             .text(summary)
             .attr("title", first?.message ?? "");
+        dismissFixedProblem(this.editor);
     }
 
     updateEditorText(newText, updateType) {
@@ -305,6 +310,7 @@ export class OwletEditor {
             this.editor
                 .getModel()
                 .tokenization.forceTokenization(this.editor.getModel().getLineCount());
+            closeMarkerWidget(this.editor);
         } else {
             this.setProgram(newText);
         }
@@ -313,6 +319,7 @@ export class OwletEditor {
     setProgram(text) {
         const model = this.editor.getModel();
         model.setValue(text);
+        closeMarkerWidget(this.editor);
         rebuildBracketPairs(model);
     }
 

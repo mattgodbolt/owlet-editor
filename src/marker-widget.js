@@ -28,3 +28,19 @@ export function fitMarkerWidgetToWrappedMessage(editor) {
         if (observed) resizeObserver.observe(observed);
     }).observe(editor.getDomNode(), {childList: true, subtree: true});
 }
+
+export function closeMarkerWidget(editor) {
+    editor.getContribution(MarkerControllerId)?.close(false);
+}
+
+// Monaco leaves the problem widget open once its problem is fixed. Close it when the cursor has left its line and no
+// marker is left there.
+export function dismissFixedProblem(editor) {
+    const line = editor.getContribution(MarkerControllerId)?._widget?.position?.lineNumber;
+    if (!line || editor.getPosition().lineNumber === line) return;
+    const model = editor.getModel();
+    const marked = monacoEditor
+        .getModelMarkers({resource: model.uri})
+        .some(marker => marker.startLineNumber <= line && line <= marker.endLineNumber);
+    if (!marked) closeMarkerWidget(editor);
+}
