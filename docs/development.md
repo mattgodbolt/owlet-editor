@@ -16,7 +16,10 @@ $ npm run e2e   # Build, then drive the built page in a browser (first: npx play
 Then visit http://localhost:8080
 
 The `make` targets first install the npm packages and fetch the GXR ROM, which is not kept in the repository: it is
-downloaded once into `.cache/roms`, checked against its hash, and copied into jsbeeb's ROMs.
+downloaded once into `.cache/roms`, checked against its hash, and copied into jsbeeb's ROMs. `npm test`,
+`npm run build` and `npm run e2e` run `make roms` first, so they fetch it too (a no-op once it is there); `npx vitest run`
+and the pre-commit hook do not, so run `make roms` once after a fresh checkout or after `npm install` replaces jsbeeb.
+The tests assume the ROM is there rather than skip without it.
 
 ## Build System
 
