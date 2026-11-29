@@ -22,6 +22,10 @@ const stops = (text, dialect) =>
 
 // Lines BASIC IV runs that are marked on purpose (see docs/rom-deviations.md): what follows a complete instruction is
 // ignored, and an ELSE that no IF is waiting for.
+// Lines BASIC IV rejects that the recogniser does not mark: an empty ON target at the end of the line, where it may
+// still be typed.
+const KnownGaps = ["ON 2 GOTO10,", "ON 2 GOSUB10,", "ON 2 PROCp,", "ON 3 PROCp,PROCq,"];
+
 const StricterThanRom = [
     "[OPT0:STAPAGE:]",
     "[OPT0:LDAGET:]",
@@ -80,6 +84,15 @@ const StricterThanRom = [
     "ON 2 PROCp,PROCp JUNK",
     "ON 5 PROCp,PROCp JUNK ELSE PRINT 1",
     "ON 2 PROCp,PROCq(1)JUNK",
+    "ON 1 PROCp,,PROCq",
+    "ON 1 PROCp,,PROCq ELSE PRINT",
+    "ON 1 PROCp, ELSE PRINT",
+    "ON 1 PROCp,PROCq,,",
+    "ON 1 PROCp, ,PROCq",
+    "ON 1 PROCp,,",
+    "ON 3 PROCp, ELSE PRINT",
+    "ON X PROCp,,PROCq",
+    "ON X PROCp,,PROCq ELSE PRINT",
     "[OPT0:NOP;x:]",
     "[OPT0:NOP ;x:]",
     "[OPT0:BNE &70;x:]",
@@ -118,8 +131,6 @@ const StricterThanRom = [
     ),
     "[OPT0:TSB &70,Y:]",
 ];
-// Lines BASIC IV stops at and nothing marks: an empty target in a PROC list.
-const KnownGaps = ["ON 2 PROCp,,PROC"];
 // What BASIC II rejects and BASIC IV runs, each a row of both recorded tables.
 const OnlyOnBasicIV = [
     "VDU 23,255,255|",
