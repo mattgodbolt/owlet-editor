@@ -8,7 +8,7 @@ const widgetMessage = page => page.locator(".marker-widget .message");
 
 const KeyGapMs = 40;
 
-const IdleMs = 3000;
+const IdleMs = 2500;
 
 const staleBox = page => page.locator(".marker-widget > .stale");
 

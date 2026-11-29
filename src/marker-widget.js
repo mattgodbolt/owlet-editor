@@ -3,7 +3,7 @@ import ResizeObserver from "resize-observer-polyfill";
 
 const MarkerControllerId = "editor.contrib.markerController";
 const WidgetChromeLines = 3;
-const StaleBoxIdleMs = 3000;
+const StaleBoxIdleMs = 2500;
 
 const idleTimers = new WeakMap();
 
