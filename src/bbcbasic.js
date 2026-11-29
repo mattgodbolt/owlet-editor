@@ -311,8 +311,8 @@ export function getWarnings(text, dialect) {
 
 // The markers for the lines BASIC would stop at, and for those that end too soon or have something missing. A line is unfinished while the cursor is on it (`cursorLine`) and so is not marked then,
 // and a warning that covers the same text says enough. `typingAt` is the cursor's offset on that line if it is being
-// typed, which is read as the tokenizer reads it.
-export function getSyntaxMarkers(text, dialect, cursorLine = 0, typingAt = null) {
+// typed, which is read as the tokenizer reads it. An unfinished line is marked all the same if it is `shownLine`.
+export function getSyntaxMarkers(text, dialect, cursorLine = 0, typingAt = null, shownLine = 0) {
     const typingPoint = typingAt === null ? null : {lineNumber: cursorLine, column: typingAt};
     const recognisers = readLines(text, dialect, typingPoint);
     const warnings = recognisers.map(({lexer, tokens}) =>
@@ -323,7 +323,7 @@ export function getSyntaxMarkers(text, dialect, cursorLine = 0, typingAt = null)
         const covered = warnings[line - 1].some(
             warning => warning.start < end && start < warning.end,
         );
-        if (covered || (unfinished && line === cursorLine)) return [];
+        if (covered || (unfinished && line === cursorLine && line !== shownLine)) return [];
         const {lexer, tokens} = recognisers[line - 1];
         const stopped = tokens.find(token => token.start === start);
         const before = tokens.filter(token => token.kind !== "white" && token.end <= start);

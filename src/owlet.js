@@ -46,6 +46,8 @@ import {
     closeMarkerWidget,
     dismissFixedProblem,
     fitMarkerWidgetToWrappedMessage,
+    closeStaleProblemWidgetWhenIdle,
+    markerWidgetLine,
 } from "./marker-widget";
 import {tapeImage} from "./tape-export";
 import {discImage} from "./disc-export";
@@ -173,14 +175,22 @@ export class OwletEditor {
 
         this.followLineNumbers = followImplicitLineNumbers(this.editor, this.dialect);
         fitMarkerWidgetToWrappedMessage(this.editor);
+        closeStaleProblemWidgetWhenIdle(this.editor);
         keepCursorOnScreen(this.editor);
         // An unfinished line is not marked while the cursor is on it, so moving off it marks it, unless an edit has the
-        // markers about to be made anyway.
+        // markers about to be made anyway. This waits for a microtask because Monaco moves the cursor to a problem
+        // before it has the widget there.
         this.editor.onDidChangeCursorPosition(({position}) => {
             if (this.typingEdited || position.lineNumber !== this.typingPoint?.lineNumber)
                 this.followTyping();
             if (!this.syntaxTimer && position.lineNumber !== this.syntaxCursorLine)
-                this.showSyntaxMarkers();
+                queueMicrotask(() => {
+                    if (
+                        !this.syntaxTimer &&
+                        this.editor.getPosition().lineNumber !== this.syntaxCursorLine
+                    )
+                        this.showSyntaxMarkers();
+                });
         });
         this.editor.getModel().onDidChangeContent(() => {
             this.typingEdited = true;
@@ -274,8 +284,20 @@ export class OwletEditor {
         const text = model.getValue();
         const {lineNumber, column} = this.typingPoint ?? {};
         const typingAt = lineNumber === this.syntaxCursorLine ? column : null;
-        const syntax = getSyntaxMarkers(text, this.dialect, this.syntaxCursorLine, typingAt);
-        const lineNumbers = getLineNumberMarkers(text, this.dialect, this.syntaxCursorLine);
+        // The line the problem widget is open on keeps its marker, or the widget would be taken for one whose problem has gone.
+        const shownLine = markerWidgetLine(this.editor);
+        const syntax = getSyntaxMarkers(
+            text,
+            this.dialect,
+            this.syntaxCursorLine,
+            typingAt,
+            shownLine,
+        );
+        const lineNumbers = getLineNumberMarkers(
+            text,
+            this.dialect,
+            shownLine === this.syntaxCursorLine ? 0 : this.syntaxCursorLine,
+        );
         monacoEditor.setModelMarkers(model, "syntax", withoutCodes(syntax));
         monacoEditor.setModelMarkers(model, "lineNumbers", lineNumbers);
         const warnings = getWarnings(text, this.dialect);

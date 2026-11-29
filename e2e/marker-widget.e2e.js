@@ -8,8 +8,15 @@ const widgetMessage = page => page.locator(".marker-widget .message");
 
 const KeyGapMs = 40;
 
-const prefix = message =>
-    message.evaluate(el => getComputedStyle(el.firstElementChild, "::before").content);
+const IdleMs = 3000;
+
+const staleBox = page => page.locator(".marker-widget > .stale");
+
+const textStyle = message =>
+    message.evaluate(el => {
+        const {textDecorationLine, fontStyle} = getComputedStyle(el);
+        return {textDecorationLine, fontStyle};
+    });
 
 async function open(page, baseURL, program, visibleText) {
     await page.route(
@@ -60,7 +67,24 @@ test.describe("The problem widget", () => {
         await expect(widgetMessage(page)).toBeVisible();
     });
 
-    test("says so when the problem it shows no longer applies", async ({page, baseURL}) => {
+    test("is not stale on a line that is still unfinished", async ({page, baseURL}) => {
+        await open(page, baseURL, "10 GOSUB\n20 RETURN", "20 RETURN");
+        await line(page, "20 RETURN").click();
+        await page.keyboard.press("F8");
+        await expect(widgetMessage(page)).toBeVisible();
+        await expect(widgetMessage(page)).toContainText("Expected a value after GOSUB");
+        await page.waitForTimeout(1000);
+        await expect(staleBox(page)).toHaveCount(0);
+        expect(await textStyle(widgetMessage(page))).toEqual({
+            textDecorationLine: "none",
+            fontStyle: "normal",
+        });
+    });
+
+    test("strikes through a problem that has gone, then closes after the idle delay", async ({
+        page,
+        baseURL,
+    }) => {
         await open(page, baseURL, "10 PRINT 1\n20 GOTO", "20 GOTO");
         await line(page, "10 PRINT 1").click();
         await page.keyboard.press("F8");
@@ -68,16 +92,42 @@ test.describe("The problem widget", () => {
         await page.keyboard.press("End");
         await page.keyboard.type("1", {delay: KeyGapMs});
         await page.keyboard.type("0", {delay: KeyGapMs});
-        await expect(page.locator(".marker-widget > .stale")).toHaveCount(1);
-        expect(await prefix(widgetMessage(page))).toBe('"(no longer applies) "');
+        await expect(staleBox(page)).toHaveCount(1);
+        expect(await textStyle(widgetMessage(page))).toEqual({
+            textDecorationLine: "line-through",
+            fontStyle: "normal",
+        });
+        await expect(widgetMessage(page)).toHaveCount(0, {timeout: IdleMs + 2000});
     });
 
-    test("does not say so about a problem that is still there", async ({page, baseURL}) => {
-        await open(page, baseURL, "10 PRINT 1\n20 PRINT )", "PRINT )");
-        await line(page, "PRINT )").click();
+    test("restarts the idle delay on each edit", async ({page, baseURL}) => {
+        await open(page, baseURL, "10 PRINT 1\n20 GOSUB", "20 GOSUB");
+        await line(page, "10 PRINT 1").click();
         await page.keyboard.press("F8");
         await expect(widgetMessage(page)).toBeVisible();
-        await expect(page.locator(".marker-widget > .stale")).toHaveCount(0);
-        expect(await prefix(widgetMessage(page))).toBe("none");
+        await page.keyboard.press("End");
+        await page.keyboard.type("2", {delay: KeyGapMs});
+        await page.waitForTimeout(IdleMs - 1000);
+        await page.keyboard.type("0", {delay: KeyGapMs});
+        await expect(staleBox(page)).toHaveCount(1);
+        // More than the delay since the first edit, less since the last.
+        await page.waitForTimeout(IdleMs - 1000);
+        await expect(widgetMessage(page)).toBeVisible();
+        await expect(widgetMessage(page)).toHaveCount(0, {timeout: IdleMs});
+    });
+
+    test("stays open on a problem that is still there however long since an edit", async ({
+        page,
+        baseURL,
+    }) => {
+        await open(page, baseURL, "10 PRINT 1\n20 PRINT )", "PRINT )");
+        await line(page, "10 PRINT 1").click();
+        await page.keyboard.press("F8");
+        await expect(widgetMessage(page)).toBeVisible();
+        await page.keyboard.press("Home");
+        await page.keyboard.type(" ", {delay: KeyGapMs});
+        await page.waitForTimeout(IdleMs + 1000);
+        await expect(widgetMessage(page)).toBeVisible();
+        await expect(staleBox(page)).toHaveCount(0);
     });
 });
