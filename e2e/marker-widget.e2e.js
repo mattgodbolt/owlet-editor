@@ -8,6 +8,9 @@ const widgetMessage = page => page.locator(".marker-widget .message");
 
 const KeyGapMs = 40;
 
+const prefix = message =>
+    message.evaluate(el => getComputedStyle(el.firstElementChild, "::before").content);
+
 async function open(page, baseURL, program, visibleText) {
     await page.route(
         url => url.origin !== new URL(baseURL).origin,
@@ -55,5 +58,26 @@ test.describe("The problem widget", () => {
         await page.keyboard.press("ArrowUp");
         await page.waitForTimeout(1000);
         await expect(widgetMessage(page)).toBeVisible();
+    });
+
+    test("says so when the problem it shows no longer applies", async ({page, baseURL}) => {
+        await open(page, baseURL, "10 PRINT 1\n20 GOTO", "20 GOTO");
+        await line(page, "10 PRINT 1").click();
+        await page.keyboard.press("F8");
+        await expect(widgetMessage(page)).toBeVisible();
+        await page.keyboard.press("End");
+        await page.keyboard.type("1", {delay: KeyGapMs});
+        await page.keyboard.type("0", {delay: KeyGapMs});
+        await expect(page.locator(".marker-widget > .stale")).toHaveCount(1);
+        expect(await prefix(widgetMessage(page))).toBe('"(no longer applies) "');
+    });
+
+    test("does not say so about a problem that is still there", async ({page, baseURL}) => {
+        await open(page, baseURL, "10 PRINT 1\n20 PRINT )", "PRINT )");
+        await line(page, "PRINT )").click();
+        await page.keyboard.press("F8");
+        await expect(widgetMessage(page)).toBeVisible();
+        await expect(page.locator(".marker-widget > .stale")).toHaveCount(0);
+        expect(await prefix(widgetMessage(page))).toBe("none");
     });
 });

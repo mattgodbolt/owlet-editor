@@ -942,3 +942,7 @@ input {
 .monaco-editor .marker-widget .descriptioncontainer .message {
   white-space: pre-wrap;
 }
+
+.monaco-editor .marker-widget > .stale .descriptioncontainer .message > div:first-child::before {
+  content: "(no longer applies) ";
+}
