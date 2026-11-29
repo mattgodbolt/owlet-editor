@@ -20,6 +20,11 @@ and it runs on an emulated BBC Micro beside it.
 * Share your entire program as a URL
 * Export to external emulator for interactive use
 
+The Share dialog also opens the program in [Archimedes Live](https://archi.medes.live/), which runs BBC BASIC V on
+emulated Acorn Archimedes machines. A program whose lines all have numbers is used as it is. One that mixes numbered
+and unnumbered lines is renumbered (as 10, 20, 30 and so on, with `GOTO` targets updated), so its line numbers there can
+differ from the editor's.
+
 ### Links that ask for sound
 
 Browsers allow sound only after a click or key press, so a link can't turn it on by itself. With `?sound` in the
@@ -59,6 +64,15 @@ on. While Debug is off it costs nothing.
 ![A program stopped with an error that BASIC printed in black, after VDU 5: the panel shows it, and the statement is marked in red](docs/images/debugger-hidden-error.png)
 
 Every status, and how Debug works it all out, is in [docs/debugger.md](docs/debugger.md).
+
+### Save memory: copying bytes into a program
+
+The Save memory button (the memory chip in the editor's toolbar) copies bytes from the emulated machine to the clipboard
+as text for a program line, such as machine code or a data table to keep in a `REM`. Give the range as BASIC
+expressions: after assembling with `DIM D% 99:P%=D%:[...]`, `D%` to `P%-1`, or `D%` length `P%-D%`. Before copying, the
+dialog shows the bytes and the text, and picks out each &0A and &0D, which can break a program line, so the code or data
+can be changed to avoid them. On the Master 128 it can also read shadow RAM, where the screen is in a shadow mode. More
+in [docs/debugger.md](docs/debugger.md#save-memory-copying-bytes-into-a-program).
 
 ### Disc export
 
@@ -116,6 +130,8 @@ Each has a hover saying what BASIC actually does. They include:
 - an `ELSE` that no `IF` is waiting for, as in `PRINT 1 ELSE PRINT 2`, where BASIC skips the rest of the line;
 - text after a target in an `ON X GOTO` list, as in `ON X GOTO 20E1,30`, where the first target is line 20 and BASIC
   never reads the `E1`;
+- a `DEF PROC` or `DEF FN` with no name, which BASIC skips but nothing can call, and a `PROC` with no name in an
+  `ON ... PROC` list, which BASIC stops at only if the value picks it;
 - a string where BASIC wants a number, or the other way round, as in `X=1+"A"`, which BASIC only rejects
   (`Type mismatch`) when it runs the line.
 
@@ -141,7 +157,7 @@ and how the highlighter is checked against the real ROM in
 
 ## More documentation
 
-- [docs/debugger.md](docs/debugger.md): the Debug panel in full.
+- [docs/debugger.md](docs/debugger.md): the Debug panel and the Save memory dialog in full.
 - [docs/highlighting.md](docs/highlighting.md): what is red and why, BASIC IV on the Master, and how the highlighter is
   checked against the ROM.
 - [docs/rom-deviations.md](docs/rom-deviations.md): every place Owlet is stricter or more lenient than the ROM on

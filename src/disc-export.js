@@ -15,6 +15,19 @@ const BasicPage = 0x1900;
 const IoProcessor = 0xffff0000;
 
 /**
+ * Where the mode's screen memory is: it ends at &8000 and is `size` bytes (see screenDump), so `base` to &7FFF, and the
+ * video's first byte is at the CRTC start address `start`.
+ * @returns {{base: number, size: number, start: number, teletext: boolean}}
+ */
+export function screenMemory(cpu) {
+    const {regs, screenSubtract} = cpu.video;
+    const start = (regs[13] | (regs[12] << 8)) & CrtcAddressMask;
+    const teletext = (start & Ma13) !== 0;
+    const size = teletext ? TeletextSize : screenSubtract * CellSubtractUnit;
+    return {base: ScreenEnd - size, size, start, teletext};
+}
+
+/**
  * The screen the video is showing, from the first byte it displays: the size of the mode's screen memory in bytes,
  * wrapped at &8000 to the mode's base the way the video wraps it, so the bytes are the picture in display order
  * however far the CRTC start address (R12, R13) has scrolled it. `base` is where the mode's screen memory starts, so
@@ -24,10 +37,8 @@ const IoProcessor = 0xffff0000;
  * @returns {{base: number, bytes: number[]}}
  */
 export function screenDump(cpu) {
-    const {regs, screenSubtract} = cpu.video;
-    const start = (regs[13] | (regs[12] << 8)) & CrtcAddressMask;
-    const teletext = (start & Ma13) !== 0;
-    const size = teletext ? TeletextSize : screenSubtract * CellSubtractUnit;
+    const {screenSubtract} = cpu.video;
+    const {base, size, start, teletext} = screenMemory(cpu);
     const bytes = [];
     for (let i = 0; i < size; ++i) {
         const address = teletext
@@ -35,7 +46,7 @@ export function screenDump(cpu) {
             : bitmapAddress(screenSubtract, start * BytesPerCell + i);
         bytes.push(peekViewed(cpu, screenView(cpu, address), address));
     }
-    return {base: ScreenEnd - size, bytes};
+    return {base, bytes};
 }
 
 // Where the video reads the cell `cell` of the CRTC's address (jsbeeb's Video.readVideoMem), the Model B's MA11

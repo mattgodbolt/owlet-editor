@@ -31,7 +31,7 @@
             <p>A simple, modern editor for retro coding in BBC BASIC (1981) inspired by <a
                     href="https://www.bbcmicrobot.com">BBC Micro Bot</p>
             <p>Created by <a href="https://mastodon.me.uk/@Dominic">Dominic Pajak</a> and
-                <a href="https://twitter.com/mattgodbolt">Matt Godbolt</a>.
+                <a href="https://hachyderm.io/@mattgodbolt">Matt Godbolt</a>.
                 Contribute source and submit issues on <a href="https://github.com/mattgodbolt/owlet-editor">GitHub</a>.
             </p>
             <p>With thanks to the Bitshifters Collective, Kweepa, P_Malin, Rheolism, and the whole BBC Micro bot
@@ -94,7 +94,7 @@
         <p>Owlet is a simple, modern editor for retro coding in BBC BASIC (1981) inspired by <a
                 href="https://www.bbcmicrobot.com">BBC Micro Bot</p>
         <p>Created by <a href="https://www.dompajak.com">Dominic Pajak</a> and
-            <a href="https://mastodon.social/@mattgodbolt@hachyderm.io">Matt Godbolt</a> based on the <a href="https://bbc.godbolt.org">JSBeeb</a> emulator and Monaco editor.
+            <a href="https://hachyderm.io/@mattgodbolt">Matt Godbolt</a> based on the <a href="https://bbc.godbolt.org">JSBeeb</a> emulator and Monaco editor.
             Contribute source and submit issues on <a href="https://github.com/mattgodbolt/owlet-editor">GitHub</a>.
         </p>
         <p>With thanks to the Bitshifters Collective, Kweepa, P_Malin, Rheolism, and the whole BBC Micro bot
@@ -116,6 +116,7 @@
             <button data-action="disc"><i class="fa-solid fa-floppy-disk"></i>Disc</button>
             <button data-action="jsbeeb"><i class="fa-solid fa-desktop"></i>jsbeeb</button>
             <button data-action="virtualbeeb"><i class="fa-solid fa-vr-cardboard"></i>Virtualbeeb</button>
+            <button data-action="archimedes"><i class="fa-solid fa-computer"></i>Archimedes</button>
             <button data-action="closeModal"><i class="fa-solid fa-circle-xmark"></i>Cancel</button>
         </div>
     </div>
@@ -126,11 +127,23 @@
 <div class="modal" id="save">
     <div class="modal-content">
         <p><b>Save memory from the emulator (to clipboard)</b></p>
-        <p id="save-content">Start address and length (default is BASIC program).</p>
-        <input id="saveStartAddr" type="text" value="">
-        <input id="saveLen" type="text" value="">
+        <p id="save-content">Give the range as BASIC expressions: <code>D%</code> to <code>P%-1</code>, or <code>PAGE</code> length <code>TOP-PAGE</code>. Hex is <code>&amp;1900</code>, <code>$1900</code> or <code>0x1900</code>, and <code>?</code> and <code>!</code> read memory. The emulator is paused while this is open.</p>
+        <div class="save-range">
+            <input id="saveStartAddr" type="text" aria-label="Start address" spellcheck="false" autocomplete="off" autocapitalize="off">
+            <select id="saveMode" aria-label="Whether the second box is the end address or the length">
+                <option value="end">to</option>
+                <option value="length">length</option>
+            </select>
+            <input id="saveLen" type="text" aria-label="End address, or length" spellcheck="false" autocomplete="off" autocapitalize="off">
+        </div>
+        <select id="saveView" aria-label="Which memory to read"></select>
+        <p id="saveSummary" role="status"></p>
+        <p id="saveShadow" hidden>The screen is in shadow RAM, which the program does not read at these addresses: choose Shadow RAM to copy what is on the screen.</p>
+        <div id="saveProblems"></div>
+        <div id="savePreview" role="region" aria-label="The bytes that will be copied" tabindex="0"></div>
+        <pre id="saveText" role="region" aria-label="The text that will be copied"></pre>
         <div class="modal-actions">
-            <button data-action="copyMem"><i class="fa-solid fa-copy"></i>Copy</button>
+            <button id="saveCopy" data-action="copyMem"><i class="fa-solid fa-copy"></i>Copy</button>
             <button data-action="closeModal"><i class="fa-solid fa-circle-xmark"></i>Cancel</button>
         </div>
     </div>
