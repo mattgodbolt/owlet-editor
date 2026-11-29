@@ -288,6 +288,22 @@ const StricterThanRom = [
     "[OPT0:CPY (&70),Y:]",
     "[OPT0:CPY (&70),y:]",
     "[OPT0:LDA (&70),Ya:]",
+    // A DEF that does not start a line (#392).
+    "X=1:DEF PROC",
+    "X=1:DEF FN",
+    "IF 1 THEN DEF FN",
+    "X=1:DEF PROCa",
+    "X=1:DEF FNa=1",
+    "X=1:DEFPROCa(Y):P.1",
+    "X=1:DEFFNa(Y)=Y",
+    "IF 1 THEN DEF PROCa",
+    "IF 1 THEN DEF PROCa(Y):P.1 ELSE P.2",
+    "IF 0 THEN X=1 ELSE DEF PROCa",
+    "IF 0 THEN X=1 ELSE DEF FNa=1:P.1",
+    "REPEAT DEF PROCa:UNTIL 1",
+    "X=1:DEF X",
+    "IF 1 THEN DEF ELSE P.1",
+    "IF 0 THEN P.1 ELSE DEF PROCa:P.1:P.2",
 ];
 
 const invalid = text => invalidSpans(text, BasicIIDialect);

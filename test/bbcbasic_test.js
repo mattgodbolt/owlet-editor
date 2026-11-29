@@ -2496,14 +2496,10 @@ describe("Syntax markers", () => {
             ["DEF PROC(X)", "DEF PROC(X)", "PROC"],
             ["DEF FN(X)=X", "DEF FN(X)=X", "FN"],
             ["DEF FN =1", "DEF FN =1", "FN"],
-            ["X=1:DEF PROC", "DEF PROC", "PROC"],
-            ["X=1:DEF FN", "DEF FN", "FN"],
             ["DEF PROC", "DEF PROC", "PROC"],
             ["DEF FN", "DEF FN", "FN"],
             ["DEF PROC ", "DEF PROC", "PROC"],
             ["DEF FN ", "DEF FN", "FN"],
-            ["IF 0 THEN DEF PROC", "DEF PROC", "PROC"],
-            ["IF 1 THEN DEF FN", "DEF FN", "FN"],
         ])("%s should be marked", (text, _row, word) => {
             assert.strictEqual(table.get(text), "ok", text);
             const found = getSyntaxMarkers(text, dialect).map(m => [
@@ -2532,11 +2528,93 @@ describe("Syntax markers", () => {
             assert.strictEqual(getSyntaxMarkers(text, dialect, 1, text.length).length, 1);
         });
         // The name may still be typed where the line ends, so nothing is red under the cursor there.
-        it.each(["DEF PROC", "DEF FN", "DEF PRO.", "X=1:DEF FN"])(
+        it.each(["DEF PROC", "DEF FN", "DEF PRO."])(
             "should not mark %s while it is being typed",
             text => {
                 assert.deepStrictEqual(getSyntaxMarkers(text, dialect, 1, text.length), []);
                 assert.deepStrictEqual(getSyntaxMarkers(text, dialect, 2, null).length, 1);
+            },
+        );
+    });
+    // BASIC reads a DEF only at the start of a line (spaces and an explicit line number may come first, and Owlet drops
+    // tabs), so a DEF anywhere else defines nothing: a call to it is No such FN/PROC. A DEF it runs skips the rest of
+    // the line, but one in a branch an IF does not take leaves the rest up to the ELSE to be read, so only the DEF is
+    // marked (#392). The rows are the one-line forms the ROM accepts; the later call needs a program (see the rows
+    // recorded as def-not-at-start-392).
+    describe.each([
+        ["BASIC II", ModelBDialect, verdicts],
+        ["BASIC IV", BasicIVDialect, masterVerdicts],
+    ])("a DEF that does not start a line on %s", (_, dialect, table) => {
+        const NotAtStart =
+            "BASIC only reads a DEF at the start of a line, so this defines nothing (and BASIC skips the rest of the line if it runs it)";
+        const marks = text =>
+            getSyntaxMarkers(text, dialect).map(m => [
+                m.severity,
+                text.slice(m.startColumn - 1, m.endColumn - 1),
+                m.message,
+            ]);
+        it.each([
+            "X=1:DEF PROCa",
+            "X=1:DEF FNa=1",
+            "X=1:DEFPROCa(Y):P.1",
+            "IF 1 THEN DEF PROCa",
+            "IF 1 THEN DEF PROCa(Y):P.1 ELSE P.2",
+            "IF 0 THEN X=1 ELSE DEF PROCa",
+            "REPEAT DEF PROCa:UNTIL 1",
+            "X=1:DEF X",
+            "IF 1 THEN DEF ELSE P.1",
+        ])("%s should mark the DEF and nothing else", text => {
+            assert.strictEqual(table.get(text), "ok", text);
+            assert.deepStrictEqual(marks(text), [[MarkerSeverity.Error, "DEF", NotAtStart]]);
+        });
+        // One mark, not that and the nameless one as well; the DEF is the problem until it is moved.
+        it.each(["X=1:DEF PROC", "X=1:DEF FN", "IF 0 THEN DEF PROC", "IF 1 THEN DEF FN"])(
+            "should give %s one mark, for where it is",
+            text => {
+                assert.strictEqual(table.get(text), "ok", text);
+                assert.deepStrictEqual(marks(text), [[MarkerSeverity.Error, "DEF", NotAtStart]]);
+            },
+        );
+        // A DEF in a branch that is not taken leaves its ELSE to be read, and what is after the DEF up to it is not.
+        it.each([
+            ["IF 0 THEN DEFPROCa(Y):P.1 ELSE P.2", []],
+            ["IF 0 THEN DEFPROCa(Y):P.1 ELSE P.(", ["("]],
+            ["X=1:DEFPROCa(:P.(", []],
+        ])("should read %s for what is after the DEF: red %j", (text, red) => {
+            const found = getSyntaxMarkers(text, dialect)
+                .filter(m => m.message !== NotAtStart)
+                .map(m => text.slice(m.startColumn - 1, m.endColumn - 1));
+            assert.deepStrictEqual(found, red);
+        });
+        // Spaces, tabs and an explicit line number may come before the DEF; text that only looks like one is left alone.
+        it.each([
+            "DEF PROCa",
+            "   DEF FNa=1",
+            "\tDEF PROCa(Y):P.1",
+            " \t DEF PROCa",
+            "10DEF PROCa",
+            "10 DEF PROCa",
+            "  10   DEF FNa=1",
+            "REM X=1:DEF PROCa",
+            'PRINT "X=1:DEF PROCa"',
+            "DATA X=1:DEF PROCa",
+            "*X=1:DEF PROCa",
+            "X=1:REM DEF PROCa",
+        ])("should leave %j alone", text => {
+            assert.deepStrictEqual(marks(text), []);
+        });
+        // The assembler has its own error for a DEF in a block, and does not read it as a statement.
+        it("should leave a DEF in an assembler block to the assembler's error", () => {
+            assert.deepStrictEqual(
+                marks("[OPT0:NOP:DEF PROCa").map(([, , message]) => message),
+                ["DEF is not expected here (BASIC: Syntax error)"],
+            );
+        });
+        // It is wrong as soon as it is typed, so the cursor at its end changes nothing.
+        it.each(["X=1:DEF", "X=1:DEF PROC", "X=1:DEFPROCa"])(
+            "should mark %s with the cursor at the end",
+            text => {
+                assert.strictEqual(getSyntaxMarkers(text, dialect, 1, text.length).length, 1);
             },
         );
     });
@@ -2836,7 +2914,7 @@ describe("A line being typed", () => {
         ["GOTO 20 30|", "red", "red"],
         ["DEF PROC|", "plain", "red"],
         ["DEF FN|", "plain", "red"],
-        ["X=1:DEF PROC|", "plain", "red"],
+        ["X=1:DEF PROC|", "red", "red"],
         ["DEF PROC |", "red", "red"],
         ["ON 1 PROCp,PROC|", "plain", "red", BasicIVDialect],
         ["ON 1 PROCp,PROC |", "red", "red", BasicIVDialect],

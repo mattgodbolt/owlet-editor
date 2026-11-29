@@ -37,6 +37,9 @@ const StrayElse =
 const namelessDefinition = word =>
     `DEF ${word} has no name, so nothing can call it (a call needs the name straight after ${word}): BASIC skips a DEF, so this runs without error`;
 
+const DefNotAtLineStart =
+    "BASIC only reads a DEF at the start of a line, so this defines nothing (and BASIC skips the rest of the line if it runs it)";
+
 const NamelessOnTarget =
     "PROC has no name (it needs one straight after it, with no space): BASIC stops with Bad call if this target is chosen, but runs the line otherwise";
 
@@ -1107,6 +1110,14 @@ export class Recogniser {
         if (!this.nameMayFollow(keyword)) this.stricter(keyword, NamelessOnTarget);
     }
 
+    // Whether the token is the first on the line, after any spaces and an explicit line number.
+    startsLine(token) {
+        return (
+            this.lexer.tokens.find(t => t.kind !== "white" && !(t.kind === "linenum" && t.own)) ===
+            token
+        );
+    }
+
     // Whether the keyword ends the text, with nothing after it, not even a space, and the cursor is at the end or the
     // text is a probe of what could be typed, so that a name may still be typed straight after it.
     nameMayFollow(keyword) {
@@ -1223,8 +1234,13 @@ export class Recogniser {
         } while (this.isPunct(","));
     }
 
-    // BASIC only reads a DEF when it looks for the FN or PROC it defines.
+    // BASIC only reads a DEF when it looks for the FN or PROC it defines, and only looks at the start of a line.
     DEF() {
+        if (!this.startsLine(this.last)) {
+            this.stricter(this.last, DefNotAtLineStart);
+            while (!this.is("end") && !this.isKeyword("ELSE")) this.next();
+            return;
+        }
         const token = this.peek();
         if (token.kind !== "keyword" || !isFnProc(token.kw)) return void this.skipLine();
         this.next();
