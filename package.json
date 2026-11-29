@@ -58,12 +58,15 @@
   "scripts": {
     "dev": "vite",
     "start": "vite",
+    "prebuild": "make roms",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "lint-fix": "eslint --fix .",
     "format:check": "prettier --check .",
+    "pretest": "make roms",
     "test": "vitest",
+    "pree2e": "make roms",
     "e2e": "playwright test",
     "prepare": "husky"
   },

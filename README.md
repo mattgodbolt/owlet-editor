@@ -150,8 +150,9 @@ $ npm run e2e   # Build, then drive the built page in a browser (first: npx play
 
 Then visit http://localhost:8080
 
-`make test` runs the tests and `make ci-check` runs what CI does. More in [docs/development.md](docs/development.md),
-and how the highlighter is checked against the real ROM in
+`make test` runs the tests and `make ci-check` runs what CI does. Both fetch the GXR ROM first (`make roms`, which
+`npm test` also runs); with `npx vitest run` on a fresh checkout, run `make roms` yourself. More in
+[docs/development.md](docs/development.md), and how the highlighter is checked against the real ROM in
 [docs/highlighting.md](docs/highlighting.md#checking-against-the-rom).
 
 ## More documentation
