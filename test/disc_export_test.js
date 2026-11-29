@@ -1,5 +1,5 @@
 // @vitest-environment node
-import {existsSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -43,10 +43,8 @@ const Modes = [
     {mode: 7, size: 0x400, base: 0x7c00},
 ];
 
-// Fitted the way Owlet fits it; the ROM is fetched by the Makefile rather than kept in the repository, so a checkout
-// without it tests the other machines.
+// Fitted the way Owlet fits it; the Makefile's `roms` target fetches the ROM.
 const GxrRom = "gxr.rom";
-const HasGxr = existsSync(new URL(`../node_modules/jsbeeb/public/roms/${GxrRom}`, import.meta.url));
 
 async function booted(machine, extraRoms = [], bankRoms = []) {
     const session = new MachineSession(machine, {extraRoms, bankRoms});
@@ -234,7 +232,6 @@ describe("The exported disc's PROGRAM file", () => {
             extraRoms: [GxrRom],
             page: 0x1c00,
             exec: 0x8023,
-            skip: !HasGxr,
         },
         {name: "Model B without the GXR", machine: "B", extraRoms: [], page: 0x1900, exec: 0x8023},
         {name: "Master 128", machine: "Master", extraRoms: [], page: 0x0e00, exec: 0x802b},
@@ -296,8 +293,8 @@ describe("The exported disc's PROGRAM file", () => {
         return {session, entry: catalogued(toSsdOrDsd(disc, {force: true}), "PROGRAM")};
     }
 
-    for (const {name, machine, extraRoms, page, exec, skip} of machines) {
-        it.skipIf(skip)(
+    for (const {name, machine, extraRoms, page, exec} of machines) {
+        it(
             `should be catalogued as a real SAVE on the ${name} does, and run when booted`,
             async () => {
                 const {session, entry: real} = await realSave({machine, extraRoms});
@@ -325,7 +322,7 @@ describe("The exported disc's PROGRAM file", () => {
             EmulatorTestTimeout,
         );
 
-        it.skipIf(skip)(
+        it(
             `should run from !BOOT on the ${name} when BASIC is not the current language`,
             async () => {
                 const {session, entry: real} = await realSave({machine, extraRoms});
