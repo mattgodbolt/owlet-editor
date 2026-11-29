@@ -54,7 +54,9 @@ text alone, apart from the statement being typed (below).
   a guess. Markers depend on the cursor more than the colours do: the line the cursor is on is not marked as
   unfinished (it would blink with every key) until the cursor leaves it, and the statement being typed is read as the
   colours read it. An assembler block that is never closed is one error on
-  its `[`, not one per later line (the later lines are coloured as before). A syntax marker is left out where a warning
+  its `[`, not one per later line (the later lines are coloured as before). F8 shows a marker in a box under the line,
+  which closes when the program is replaced (New, an example, Decode or Shrink), and once the problem is fixed and the
+  cursor has left its line. A syntax marker is left out where a warning
   already covers the same text (`x == 3` has the warning about `==`). Quick fixes are offered only for warnings, never
   for a syntax marker, apart from an index register that BASIC II reads only in capitals (`LDA 42,x`, `STA (42),y`):
   "Replace x with X", offered only where the statement in capitals has no error and does not end too soon (not for
