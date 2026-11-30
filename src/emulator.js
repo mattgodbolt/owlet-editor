@@ -68,8 +68,10 @@ class ScreenResizer {
 export class Emulator {
     constructor(root) {
         this.root = root;
-        const screen = this.root.find(".screen");
-        this.canvas = canvasLib.bestCanvas(screen[0], PassthroughFilter);
+        // bestCanvas puts a copy of the element in the page when it falls back to 2D, so everything that follows
+        // takes the element it hands back.
+        this.canvas = canvasLib.bestCanvas(this.root.find(".screen")[0], PassthroughFilter);
+        const screen = this.root.find(this.canvas.element);
         this.picture = new Picture(this.canvas.fb32);
         // The latest paint's video chip and rows, to paint them again when the picture changes in between.
         this.painted = null;
