@@ -2402,6 +2402,14 @@ describe("Syntax markers", () => {
             );
         });
     });
+    it("should mark the cursor's line as unfinished if it is the line shown", () => {
+        const text = "GOSUB\nRETURN";
+        const at = shownLine =>
+            getSyntaxMarkers(text, ModelBDialect, 1, null, shownLine).map(m => m.startLineNumber);
+        assert.deepStrictEqual(at(0), []);
+        assert.deepStrictEqual(at(2), []);
+        assert.deepStrictEqual(at(1), [1]);
+    });
     it("should not mark the line the cursor is on as unfinished, only the others", () => {
         const text = "FOR I=1 TO\nGOTO 20 30\nPRINT (";
         const at = line =>

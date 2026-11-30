@@ -66,15 +66,17 @@ text alone, apart from the statement being typed (below).
   and the statement being typed is read as the colours read it. An assembler block that is never closed is one error on
   its `[`, not one per later line (the later lines are coloured as before). F8 shows a marker in a box under the line,
   which closes when the program is replaced (New, an example, Decode or Shrink), and once the problem is fixed and the
-  cursor has left its line. A syntax marker is left out where a warning already covers the same text (`x == 3` has the
-  warning about `==`). Quick fixes are offered only for warnings, never for a syntax marker, apart from an index
-  register that BASIC II reads only in capitals (`LDA 42,x`, `STA (42),y`): "Replace x with X", offered only where the
-  statement in capitals has no error and does not end too soon (not for `ASL 42,y`, as `ASL` takes only `X`, nor for
-  `LDA (42,x`, which is still missing its `)`). The same goes for `ORa` on BASIC II, which reads the `A` of `ORA` only
-  in capitals: "Replace ORa with ORA", on the same condition. An instruction that only BASIC IV's assembler has (`BRA`,
-  `CLR`, `DEA`, `INA`, `PHX`, `PHY`, `PLX`, `PLY`, `STZ`, `TRB` and `TSB`, found by trying every three-letter word on
-  both ROMs) is said to be a BASIC IV instruction when BASIC II stops at it, naming just the mnemonic. Suggested by Olly
-  Betts on #291 and #311.
+  cursor has left its line. A box whose problem is fixed has its message struck through, and closes after two and a
+  half seconds without an edit. An unfinished line is marked under the cursor only while its box is open (F8 puts the
+  cursor there), so the box is not struck through at once. A syntax marker is left out where a warning already covers
+  the same text (`x == 3` has the warning about `==`). Quick fixes are offered only for warnings, never for a syntax
+  marker, apart from an index register that BASIC II reads only in capitals (`LDA 42,x`, `STA (42),y`): "Replace x
+  with X", offered only where the statement in capitals has no error and does not end too soon (not for `ASL 42,y`, as
+  `ASL` takes only `X`, nor for `LDA (42,x`, which is still missing its `)`). The same goes for `ORa` on BASIC II,
+  which reads the `A` of `ORA` only in capitals: "Replace ORa with ORA", on the same condition. An instruction that
+  only BASIC IV's assembler has (`BRA`, `CLR`, `DEA`, `INA`, `PHX`, `PHY`, `PLX`, `PLY`, `STZ`, `TRB` and `TSB`, found
+  by trying every three-letter word on both ROMs) is said to be a BASIC IV instruction when BASIC II stops at it,
+  naming just the mnemonic. Suggested by Olly Betts on #291 and #311.
 - **Line number markers**: after the same delay, an error squiggle on a `GOTO`, `GOSUB`, `THEN`,
   `ELSE` (and so `ON ... GOTO` lists) or `RESTORE` that names a line the program does not have (BASIC's `No such line`),
   and on any line number above 32767, which BASIC cannot have: the program ends at the first such line, so BASIC never
