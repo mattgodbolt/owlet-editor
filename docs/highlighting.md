@@ -50,25 +50,31 @@ text alone, apart from the statement being typed (below).
   cursor leaves the line it is read as written, and red if it is still wrong. Suggested on #200; `ELSE` and `THEN`
   added in the follow-up to #375.
 - **Markers**: about half a second after the last edit (until then the old markers stay, moving with the text), a
-  statement BASIC would stop at gets an error squiggle on its red text, and an unfinished line gets a warning squiggle:
-  at its end, or at the token where the statement stopped when something is missing from the middle. Both come from the
-  recogniser that colours the text. The message is the ROM's own error text (`Mistake`, `Syntax error`, `No TO`,
-  `Missing ,`, `Missing "` and so on) where the recogniser knows it; the recorded rows in `test/rom/verdicts` are
-  checked against it, and where the ROM's wording depends on context (a call's arguments) there is no text rather than
-  a guess. Markers depend on the cursor more than the colours do: the line the cursor is on is not marked as
-  unfinished (it would blink with every key) until the cursor leaves it, and the statement being typed is read as the
-  colours read it. An assembler block that is never closed is one error on
+  statement BASIC would stop at gets an error squiggle on its red text, and an unfinished line gets a warning squiggle
+  where the statement stopped. A line that ends where BASIC wants more (`GOTO`, `XYZ=`, `FOR I=1 TO `, `ON 2 GOTO 10,`)
+  has an empty span just after its last token (the marker's start and end are the same column), which is where the
+  missing text goes. Monaco draws it about one character wide at the end of the line, shows the hover over the last
+  character, and F8 puts the cursor exactly there, so typing carries on the line; spaces after the last token do not
+  move it. Every other unfinished mark has a real range, because Monaco widens an empty range in the middle of a line to
+  the word at that position: a word or mnemonic that could grow (`PRI`, `[LD`, `FOR I=1 TO`, where `TO` could be `TOP`),
+  an unterminated string, a `&` with no digits, and something missing from the middle (at the token where the statement
+  stopped). The error and warning squiggles both come from the recogniser that colours the text. The message is the
+  ROM's own error text (`Mistake`, `Syntax error`, `No TO`, `Missing ,`, `Missing "` and so on) where the recogniser
+  knows it; the recorded rows in `test/rom/verdicts` are checked against it, and where the ROM's wording depends on
+  context (a call's arguments) there is no text rather than a guess. Markers depend on the cursor more than the colours
+  do: the line the cursor is on is not marked as unfinished (it would blink with every key) until the cursor leaves it,
+  and the statement being typed is read as the colours read it. An assembler block that is never closed is one error on
   its `[`, not one per later line (the later lines are coloured as before). F8 shows a marker in a box under the line,
   which closes when the program is replaced (New, an example, Decode or Shrink), and once the problem is fixed and the
-  cursor has left its line. A syntax marker is left out where a warning
-  already covers the same text (`x == 3` has the warning about `==`). Quick fixes are offered only for warnings, never
-  for a syntax marker, apart from an index register that BASIC II reads only in capitals (`LDA 42,x`, `STA (42),y`):
-  "Replace x with X", offered only where the statement in capitals has no error and does not end too soon (not for
-  `ASL 42,y`, as `ASL` takes only `X`, nor for `LDA (42,x`, which is still missing its `)`). The same goes for `ORa` on
-  BASIC II, which reads the `A` of `ORA` only in capitals: "Replace ORa with ORA", on the same condition. An
-  instruction that only BASIC IV's assembler has (`BRA`, `CLR`, `DEA`, `INA`, `PHX`, `PHY`, `PLX`, `PLY`, `STZ`, `TRB`
-  and `TSB`, found by trying every three-letter word on both ROMs) is said to be a BASIC IV instruction when BASIC II
-  stops at it, naming just the mnemonic. Suggested by Olly Betts on #291 and #311.
+  cursor has left its line. A syntax marker is left out where a warning already covers the same text (`x == 3` has the
+  warning about `==`). Quick fixes are offered only for warnings, never for a syntax marker, apart from an index
+  register that BASIC II reads only in capitals (`LDA 42,x`, `STA (42),y`): "Replace x with X", offered only where the
+  statement in capitals has no error and does not end too soon (not for `ASL 42,y`, as `ASL` takes only `X`, nor for
+  `LDA (42,x`, which is still missing its `)`). The same goes for `ORa` on BASIC II, which reads the `A` of `ORA` only
+  in capitals: "Replace ORa with ORA", on the same condition. An instruction that only BASIC IV's assembler has (`BRA`,
+  `CLR`, `DEA`, `INA`, `PHX`, `PHY`, `PLX`, `PLY`, `STZ`, `TRB` and `TSB`, found by trying every three-letter word on
+  both ROMs) is said to be a BASIC IV instruction when BASIC II stops at it, naming just the mnemonic. Suggested by Olly
+  Betts on #291 and #311.
 - **Line number markers**: after the same delay, an error squiggle on a `GOTO`, `GOSUB`, `THEN`,
   `ELSE` (and so `ON ... GOTO` lists) or `RESTORE` that names a line the program does not have (BASIC's `No such line`),
   and on any line number above 32767, which BASIC cannot have: the program ends at the first such line, so BASIC never
@@ -166,6 +172,10 @@ The oracle and the tests hold the highlighter to these rules:
   any such statement that the ROM accepts (there must be none), outside the text BASIC skips. Where a statement is
   unfinished at a `)`, some insertion there should make the ROM accept it; the oracle does not check that, so check
   it with the ROM by hand when the fillers in `src/parser/recogniser.js` change.
+  The one unfinished mark that is also stricter than the ROM, the empty target at the end of an `ON ... PROC` list, is
+  an unfinished line where the ROM rejects it and STRICTER, not UNFINISHED-BUT-VALID, where the value picks another
+  target and the ROM runs it. For a `GOTO` or `GOSUB` list the oracle already leaves out the text the ROM never reads,
+  so the empty target there is not counted as unfinished where the ROM runs the line.
 - **Stricter than the ROM only on purpose.** The exceptions are
   [the deliberate deviations](rom-deviations.md#deliberate-deviations-from-the-rom); each is a row of the recorded
   tables listed as stricter than the ROM in its test, and the oracle reports them as STRICTER, apart from the

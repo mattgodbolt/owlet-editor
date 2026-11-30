@@ -2217,18 +2217,96 @@ describe("Syntax markers", () => {
             m.endColumn,
         ]);
     it("should show a line that ends too soon as information at its end", () => {
-        assert.deepStrictEqual(markers("GOTO"), [
-            [MarkerSeverity.Warning, Unfinished("a value", "GOTO", "No such variable"), 1, 1, 5],
-        ]);
         assert.deepStrictEqual(markers("10 FOR I=1 TO "), [
-            [MarkerSeverity.Warning, Unfinished("a value", "TO", "No such variable"), 1, 12, 15],
+            [MarkerSeverity.Warning, Unfinished("a value", "TO", "No such variable"), 1, 14, 14],
         ]);
         assert.deepStrictEqual(markers('X=1\nPRINT "HI'), [
             [MarkerSeverity.Warning, Unfinished("a closing quote", '"HI', 'Missing "'), 2, 7, 10],
         ]);
         assert.deepStrictEqual(markers("A$=LEFT$(X$"), [
-            [MarkerSeverity.Warning, Unfinished("a comma", "X$", "Missing ,"), 1, 10, 12],
+            [MarkerSeverity.Warning, Unfinished("a comma", "X$", "Missing ,"), 1, 12, 12],
         ]);
+    });
+    // The squiggle of a line that ends where BASIC wants more is an empty span just after its last token, where the
+    // missing text goes (F8 puts the cursor there), whatever follows on the line but spaces. Monaco widens an empty
+    // range in the middle of a line to the word at it, so any other mark has a real range.
+    describe("where the line ends too soon", () => {
+        const spans = text =>
+            getSyntaxMarkers(text, ModelBDialect).map(m => [
+                m.severity,
+                m.startLineNumber,
+                m.startColumn,
+                m.endLineNumber,
+                m.endColumn,
+            ]);
+        const {Warning, Error: Stops} = MarkerSeverity;
+        it.each([
+            ["GOTO", 1, 5],
+            ["GOTO ", 1, 5],
+            ["GOTO     ", 1, 5],
+            ["10 GOTO", 1, 8],
+            ["XYZ=", 1, 5],
+            ["XYZ= ", 1, 5],
+            ["X=1:GOTO", 1, 9],
+            ["PRINT (1+", 1, 10],
+            ["GOTO\n", 1, 5],
+            ["GOTO\n\nPRINT 1", 1, 5],
+            ["10 GOTO\n20 END", 1, 8],
+            ["REPEAT\nUNTIL", 2, 6],
+            ["[OPT0:LDA #", 1, 12],
+            ["[\nLDA #\n]", 2, 6],
+            ["ON 2 GOTO10,", 1, 13],
+            ["ON 2 GOTO10, ", 1, 13],
+        ])("%j should be empty, at line %i column %i", (text, line, column) => {
+            assert.deepStrictEqual(spans(text), [[Warning, line, column, line, column]]);
+        });
+        it("should say what is missing after the last token, not after a space", () => {
+            for (const text of ["GOTO", "GOTO ", "GOTO\n"])
+                assert.deepStrictEqual(
+                    getSyntaxMarkers(text, ModelBDialect).map(m => m.message),
+                    ["Expected a value after GOTO (BASIC: No such variable)"],
+                    text,
+                );
+        });
+        it.each([
+            ["PRI", 1, 4],
+            ["ENDP", 1, 5],
+            ["X=1 AN", 5, 7],
+            ["FOR I=1 TO", 9, 11],
+            ["[LD", 2, 4],
+            ['PRINT "HI', 7, 10],
+            ['PRINT "HI ', 7, 11],
+            ["PRINT &", 7, 8],
+            ["A$=LEFT$()", 10, 11],
+            ["A$=LEFT$(X$)", 12, 13],
+        ])("%j should keep a real range, from column %i to %i", (text, from, to) => {
+            assert.deepStrictEqual(spans(text), [[Warning, 1, from, 1, to]]);
+        });
+        it.each([
+            ["GOTO:PRINT 1", 1, 5],
+            ["X=1+:PRINT", 4, 5],
+            ["X=RND(1,2", 8, 10],
+            ["[OPT0:LDA #\\x", 12, 14],
+        ])("%j should keep a real range on its error, from column %i to %i", (text, from, to) => {
+            assert.deepStrictEqual(spans(text), [[Stops, 1, from, 1, to]]);
+        });
+        it("should say nothing where a warning is on the last token", () => {
+            assert.deepStrictEqual(spans("goto"), []);
+            assert.deepStrictEqual(spans("goto "), []);
+        });
+        it("should be on the line the cursor has left, and not on the one it is on", () => {
+            const lines = (cursorLine, typingAt = null) =>
+                getSyntaxMarkers("GOTO\nXYZ=", ModelBDialect, cursorLine, typingAt).map(m => [
+                    m.startLineNumber,
+                    m.startColumn,
+                ]);
+            assert.deepStrictEqual(lines(0), [
+                [1, 5],
+                [2, 5],
+            ]);
+            assert.deepStrictEqual(lines(1), [[2, 5]]);
+            assert.deepStrictEqual(lines(2), [[1, 5]]);
+        });
     });
     it("should say plainly what BASIC does where a marker is stricter than the ROM, as an error", () => {
         const reads =
@@ -2578,7 +2656,7 @@ describe("Syntax markers", () => {
         // A DEF in a branch that is not taken leaves its ELSE to be read, and what is after the DEF up to it is not.
         it.each([
             ["IF 0 THEN DEFPROCa(Y):P.1 ELSE P.2", []],
-            ["IF 0 THEN DEFPROCa(Y):P.1 ELSE P.(", ["("]],
+            ["IF 0 THEN DEFPROCa(Y):P.1 ELSE P.(", [""]],
             ["X=1:DEFPROCa(:P.(", []],
         ])("should read %s for what is after the DEF: red %j", (text, red) => {
             const found = getSyntaxMarkers(text, dialect)
@@ -2656,7 +2734,7 @@ describe("Syntax markers", () => {
             ["ON 2 PROCp,PROC(", "Bad call", [target("PROC")]],
             ["ON 1 PROCp,PROC(1)", "ok", [target("PROC")]],
             ["ON 1 PROC(,PROCp", "Bad call", [target("PROC"), [Stops, ",PROCp", NotExpected]]],
-            ["ON 1 PROC(", "Bad call", [target("PROC"), [EndsTooSoon, "(", "Unfinished after ("]]],
+            ["ON 1 PROC(", "Bad call", [target("PROC"), [EndsTooSoon, "", "Unfinished after ("]]],
         ])("%s (the ROM: %s)", (text, verdict, expected) => {
             assert.strictEqual(masterVerdicts.get(text), verdict, text);
             const found = getSyntaxMarkers(text, BasicIVDialect).map(m => [
@@ -2700,15 +2778,15 @@ describe("Syntax markers", () => {
     });
     // BASIC counts commas to the target the value picks and reads only that one, so an empty target stops it (No such
     // variable, or ON syntax for PROC) only if the value picks it. The mark is always stricter than the ROM, on the
-    // token that ends the empty target; nothing at the end of the line, where the target may still be typed. Where the
-    // only target is empty and no ELSE follows, every value stops.
+    // token that ends the empty target; at the end of the line, where the target may still be typed, it is a warning
+    // on the empty span after the last comma. Where the only target is empty and no ELSE follows, every value stops.
     describe.each([
         ["BASIC II", ModelBDialect, verdicts],
         ["BASIC IV", BasicIVDialect, masterVerdicts],
     ])("an empty target in an ON GOTO or GOSUB list on %s", (_, dialect, table) => {
         const Empty =
             "This target is empty, and BASIC stops if the ON value picks it (BASIC: No such variable)";
-        const {Error: Stops} = MarkerSeverity;
+        const {Error: Stops, Warning: AtEnd} = MarkerSeverity;
         const Nothing = "ok";
         const Stop = "No such variable";
         describe.each(["GOTO", "GOSUB"])("%s", keyword => {
@@ -2716,10 +2794,34 @@ describe("Syntax markers", () => {
                 ["ON 2 K10,,20", Stop, [[Stops, ",", Empty]]],
                 ["ON 2 K10, ,20", Stop, [[Stops, ",", Empty]]],
                 ["ON 1 K ,10", Stop, [[Stops, ",", Empty]]],
-                ["ON 3 K10,20,,", Stop, [[Stops, ",", Empty]]],
+                [
+                    "ON 3 K10,20,,",
+                    Stop,
+                    [
+                        [Stops, ",", Empty],
+                        [AtEnd, "", Empty],
+                    ],
+                ],
                 ["ON 2 K10, ELSE PRINT", Stop, [[Stops, "ELSE", Empty]]],
                 ["ON 1 K ELSE PRINT", Stop, [[Stops, "ELSE", Empty]]],
-                ["ON 2 K10,", Stop, []],
+                ["ON 2 K10,", Stop, [[AtEnd, "", Empty]]],
+                ["ON 2 K10, ", Stop, [[AtEnd, "", Empty]]],
+                [
+                    "ON 2 K ,",
+                    Stop,
+                    [
+                        [Stops, ",", Empty],
+                        [AtEnd, "", Empty],
+                    ],
+                ],
+                [
+                    "ON X% K10,,20,30,",
+                    Nothing,
+                    [
+                        [Stops, ",", Empty],
+                        [AtEnd, "", Empty],
+                    ],
+                ],
                 ["ON 1 K10,,20", Nothing, [[Stops, ",", Empty]]],
                 ["ON 3 K10,,20", Nothing, [[Stops, ",", Empty]]],
                 ["ON 1 K10,,20 ELSE PRINT", Nothing, [[Stops, ",", Empty]]],
@@ -2730,9 +2832,17 @@ describe("Syntax markers", () => {
                 ["ON X K ,10", Stop, [[Stops, ",", Empty]]],
                 ["ON 1 K10, ELSE PRINT", Nothing, [[Stops, "ELSE", Empty]]],
                 ["ON 2 K ELSE PRINT", Nothing, [[Stops, "ELSE", Empty]]],
-                ["ON 2 K10,20,,", Nothing, [[Stops, ",", Empty]]],
-                ["ON 1 K10,", Nothing, []],
-                ["ON X K10,", Nothing, []],
+                [
+                    "ON 2 K10,20,,",
+                    Nothing,
+                    [
+                        [Stops, ",", Empty],
+                        [AtEnd, "", Empty],
+                    ],
+                ],
+                ["ON 1 K10,", Nothing, [[AtEnd, "", Empty]]],
+                ["ON X K10,", Nothing, [[AtEnd, "", Empty]]],
+                ["ON 1 K10,20,", Nothing, [[AtEnd, "", Empty]]],
                 ["ON 2 K10,,20 ELSE PRINT", Stop, [[Stops, ",", Empty]]],
             ])("%s", (template, verdict, expected) => {
                 const text = template.replace("K", keyword);
@@ -2757,21 +2867,45 @@ describe("Syntax markers", () => {
     describe("an empty target in an ON PROC list on BASIC IV", () => {
         const Empty =
             "This target is empty, and BASIC stops if the ON value picks it (BASIC: ON syntax)";
-        const {Error: Stops} = MarkerSeverity;
+        const {Error: Stops, Warning: AtEnd} = MarkerSeverity;
         it.each([
             ["ON 2 PROCp,,PROCq", "ON syntax", [[Stops, ",", Empty]]],
             ["ON 2 PROCp, ,PROCq", "ON syntax", [[Stops, ",", Empty]]],
             ["ON 2 PROCp, ELSE PRINT", "ON syntax", [[Stops, "ELSE", Empty]]],
-            ["ON 3 PROCp,PROCq,,", "ON syntax", [[Stops, ",", Empty]]],
-            ["ON 2 PROCp,", "ON syntax", []],
+            [
+                "ON 3 PROCp,PROCq,,",
+                "ON syntax",
+                [
+                    [Stops, ",", Empty],
+                    [AtEnd, "", Empty],
+                ],
+            ],
+            ["ON 3 PROCp,PROCq,", "ON syntax", [[AtEnd, "", Empty]]],
+            ["ON 2 PROCp,", "ON syntax", [[AtEnd, "", Empty]]],
+            ["ON 2 PROCp, ", "ON syntax", [[AtEnd, "", Empty]]],
             ["ON 1 PROCp,,PROCq", "ok", [[Stops, ",", Empty]]],
             ["ON 1 PROCp,,PROCq ELSE PRINT", "ok", [[Stops, ",", Empty]]],
             ["ON X PROCp,,PROCq", "ok", [[Stops, ",", Empty]]],
             ["ON 1 PROCp, ELSE PRINT", "ok", [[Stops, "ELSE", Empty]]],
-            ["ON 1 PROCp,PROCq,,", "ok", [[Stops, ",", Empty]]],
-            ["ON 1 PROCp,", "ok", []],
-            ["ON X PROCp,", "ok", []],
-            ["ON 1 PROCp,PROCq,", "ok", []],
+            [
+                "ON 1 PROCp,PROCq,,",
+                "ok",
+                [
+                    [Stops, ",", Empty],
+                    [AtEnd, "", Empty],
+                ],
+            ],
+            ["ON 1 PROCp,", "ok", [[AtEnd, "", Empty]]],
+            ["ON X PROCp,", "ok", [[AtEnd, "", Empty]]],
+            ["ON 1 PROCp,PROCq,", "ok", [[AtEnd, "", Empty]]],
+            [
+                "ON X% PROCp,,PROCq,PROCr,",
+                "ok",
+                [
+                    [Stops, ",", Empty],
+                    [AtEnd, "", Empty],
+                ],
+            ],
         ])("%s", (text, verdict, expected) => {
             assert.strictEqual(masterVerdicts.get(text), verdict, text);
             const found = getSyntaxMarkers(text, BasicIVDialect).map(m => [
@@ -2882,7 +3016,7 @@ describe("Syntax markers", () => {
     });
     it("should follow an assembler block over the lines", () => {
         assert.deepStrictEqual(markers("[\nLDA #\n]"), [
-            [MarkerSeverity.Warning, Unfinished("a value", "#", "No such variable"), 2, 5, 6],
+            [MarkerSeverity.Warning, Unfinished("a value", "#", "No such variable"), 2, 6, 6],
         ]);
     });
 });

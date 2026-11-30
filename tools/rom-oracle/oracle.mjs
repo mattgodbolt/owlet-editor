@@ -79,7 +79,9 @@ async function romVerdicts(texts) {
 
 // For each text: its invalid tokens as [start, end], and the spans of its problems that are unfinished, stricter than
 // the ROM on purpose, or text the ROM ignores (junk after an assembler instruction or an ON target); and whether it is lenient on
-// purpose, which is where it read a COLOR as COLOUR, which BASIC II does not.
+// purpose, which is where it read a COLOR as COLOUR, which BASIC II does not. A span is empty where the line ends and
+// the missing text goes; `deliberateEnds` are the unfinished ones that are also stricter (the empty target at the end
+// of an ON ... PROC list, which the ROM runs if the value picks another target).
 function highlighterVerdicts(texts) {
     return texts.map(text => {
         const tokens = highlightLine(text, dialect).tokens.filter(
@@ -97,6 +99,9 @@ function highlighterVerdicts(texts) {
             lenient: reading.colors.length > 0,
             invalid,
             unfinished: spans("unfinished"),
+            deliberateEnds: problems.flatMap(p =>
+                p.unfinished && p.stricter ? [[p.start, p.end]] : [],
+            ),
             stricter: spans("stricter"),
             ignored: spans("code"),
         };
@@ -245,8 +250,14 @@ async function main() {
         if (!r.stricter && ignored[i].length) r.stricter = r.text.slice(...ignored[i][0]);
     });
     results.forEach((r, i) => {
-        r.unfinished =
-            !r.invalid && readMarks(r.text, highlighted[i].unfinished, romTokens(i)).length > 0;
+        const ends = r.invalid ? [] : readMarks(r.text, highlighted[i].unfinished, romTokens(i));
+        const deliberate = ([start, end]) =>
+            highlighted[i].deliberateEnds.some(([from, to]) => from === start && to === end);
+        // Where the ROM runs the statement, an end that is stricter on purpose is that, not a line that ends too soon.
+        // Only the ON ... PROC list reaches this: unread.mjs already covers the empty target of a GOTO or GOSUB list.
+        const onlyDeliberate = r.rom === "valid" && ends.length > 0 && ends.every(deliberate);
+        r.unfinished = ends.length > 0 && !onlyDeliberate;
+        if (onlyDeliberate && !r.stricter) r.stricter = "end of line";
     });
     fs.writeFileSync(path.join(OutDir, "results.json"), JSON.stringify(results, null, 1));
     report(results, option("summary", false) ? 0 : Number(option("examples", 3)));
