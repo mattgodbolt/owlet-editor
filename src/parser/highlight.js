@@ -143,8 +143,10 @@ export function tokeniseLines(lines, dialect) {
 }
 
 // What each line's errors are, for editor markers: {line, start, end, message, explanation, unfinished, hole,
-// missingAfter, stricter, code}. An unfinished line is shown at its last token and on to the end of the line, and one
-// that something is missing from (a `hole`) at the token where it stops; `message` is the error BASIC would give, or
+// missingAfter, stricter, code}. A line that ends where BASIC wants more has an empty span (`start` equal to `end`)
+// just after its last token, which is where the missing text goes; one unfinished in another way (a word that could
+// grow, a string with no closing quote) is shown at its last token and on to the end of the line, and one that
+// something is missing from (a `hole`) at the token where it stops; `message` is the error BASIC would give, or
 // null where the recogniser does not know it, and `explanation`, where there is one, says in plain words what is
 // wrong. `missingAfter` is true where what is missing goes after the marked text rather than in its place. A block
 // that is never closed is one problem at its "[" ({unclosed: true}) in place of those of the lines after it, if it has any.
@@ -162,14 +164,15 @@ export function programProblems(recognisers) {
                 end,
                 unfinished,
                 hole,
+                eol,
                 missingAfter,
                 stricter,
                 code,
                 fix,
             }) => ({
                 line: i + 1,
-                start: unfinished && !hole ? last.start : token.start,
-                end: unfinished && !hole ? lineText.length : end,
+                start: eol ? last.end : unfinished && !hole ? last.start : token.start,
+                end: eol ? last.end : unfinished && !hole ? lineText.length : end,
                 message,
                 ...(explanation && {explanation}),
                 unfinished,

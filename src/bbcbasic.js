@@ -320,15 +320,18 @@ export function getSyntaxMarkers(text, dialect, cursorLine = 0, typingAt = null,
     );
     return programProblems(recognisers).flatMap(problem => {
         const {line, start, end, unfinished, code, fix} = problem;
-        const covered = warnings[line - 1].some(
-            warning => warning.start < end && start < warning.end,
+        // An empty span is just after its last token, which a warning on that token covers.
+        const covered = warnings[line - 1].some(warning =>
+            start === end
+                ? warning.start < start && start <= warning.end
+                : warning.start < end && start < warning.end,
         );
         if (covered || (unfinished && line === cursorLine && line !== shownLine)) return [];
         const {lexer, tokens} = recognisers[line - 1];
-        const stopped = tokens.find(token => token.start === start);
         const before = tokens.filter(token => token.kind !== "white" && token.end <= start);
         const previous = before.at(-1);
         const statementStart = before.slice(0, -1).every(token => token.kind === "linenum");
+        const stopped = start === end ? previous : tokens.find(token => token.start === start);
         const message = problemMessage(
             problem,
             {
