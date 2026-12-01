@@ -22,10 +22,11 @@ $(NPM_UPDATED): package.json
 ROM_DIR:=./node_modules/jsbeeb/public/roms
 # The GXR ROM is not ours to keep in the repo, so it is fetched once into a cache outside node_modules (where CI can
 # keep it between runs), checked against its hash, and copied into jsbeeb's roms directory. npm replaces that directory
-# when it installs another jsbeeb version, so the copy rule below has to run again after one.
+# when it installs another jsbeeb version, so the copy rule below has to run again after one. It comes from
+# bbc.xania.org, which also serves jsbeeb's mirrors, under a name that holds its hash.
 ROM_CACHE:=.cache/roms
-GXR_URL:=https://mdfs.net/System/ROMs/Graphics/GXR120
 GXR_SHA256:=d434f9288b737907c1937cf72e34bed51c1e07e6e31b422ae7922bc3063e4f5e
+GXR_URL:=https://bbc.xania.org/archive/roms/gxr/gxr-$(GXR_SHA256).rom
 GXR_CACHED:=$(ROM_CACHE)/gxr-$(GXR_SHA256).rom
 roms: $(ROM_DIR)/gxr.rom
 
