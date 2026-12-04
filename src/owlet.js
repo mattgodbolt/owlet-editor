@@ -391,7 +391,6 @@ export class OwletEditor {
             await this.updateProgram();
             this.emulator.pause();
             this.emulator.snapshot.load(state.state, this.emulator.cpu);
-            console.log(state.state);
             this.emulator.setTotalCycles(this.emulator.cyclesPerSecond * 60 * 60 * 3);
             this.emulator.start();
         } else {
@@ -680,7 +679,6 @@ export class OwletEditor {
         let tokenized = await this.tokeniser.tokenise(this.getBasicText());
 
         let uef = btoa(String.fromCharCode.apply(null, tapeImage(tokenized, this.emulator.cpu)));
-        console.log(uef);
         uef = uef.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); // make URL safe base64
 
         window.open(`https://bbcmic.ro/tape/index.html?DATA=${uef}`, "_new");
