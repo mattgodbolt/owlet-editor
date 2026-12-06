@@ -25,6 +25,7 @@
     <div class="code-editor" id="editor"></div>
     <div class="emulator" id="emulator">
         <canvas class="screen" height="512px" id="screen" width="640px" tabindex="1"></canvas>
+        <canvas class="screen-overlay" id="vdu-overlay" aria-hidden="true" hidden></canvas>
         <div id="about" class="text-light">
             <img alt="Owlet logo" src="/assets/images/owlet.png" width="10%"/>
             <h3>Owlet Editor - beta</h3>
@@ -43,11 +44,15 @@
         </div>
         <div id="reference"></div>
         <div id="debugger" hidden>
-            <button data-action="beam" id="show-beam" aria-pressed="false" title="While the emulator is paused, mark where the CRT beam has got to with a dot: the screen shows this frame down to the beam, and the last frame below it">
-                <i class="fa-solid fa-crosshairs"></i>
-                Show beam
-            </button>
+            <div class="debug-options">
+                <label title="Mark the graphics cursor, the previous graphics point, the graphics origin and window, and the text cursor and window on the screen, and list their values"><input type="checkbox" id="show-vdu"> Show VDU positions</label>
+                <button data-action="beam" id="show-beam" aria-pressed="false" title="While the emulator is paused, mark where the CRT beam has got to with a dot: the screen shows this frame down to the beam, and the last frame below it">
+                    <i class="fa-solid fa-crosshairs"></i>
+                    Show beam
+                </button>
+            </div>
             <div class="debug-status"></div>
+            <div class="debug-vdu" hidden></div>
             <div class="debug-handled" hidden></div>
             <div class="debug-variables"></div>
             <div class="debug-routines"></div>

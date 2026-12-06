@@ -188,6 +188,16 @@ canvas.screen {
   border: none;
 }
 
+// Laid over the screen by VduOverlay, which gives it the screen's place and size.
+canvas.screen-overlay {
+  position: absolute;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 #sound {
   white-space: nowrap;
 
@@ -257,11 +267,69 @@ canvas.screen {
     display: none;
   }
 
-  #show-beam {
+  .debug-options {
     float: right;
-    height: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 12px;
     margin: 0 0 4px 8px;
+    color: var(--color-status);
+
+    label {
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    input {
+      width: auto;
+      margin: 0 4px 0 0;
+      vertical-align: middle;
+    }
+  }
+
+  #show-beam {
+    height: auto;
+    margin: 0;
     padding: 2px 8px;
+  }
+
+  .debug-vdu {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(26ch, 1fr));
+    gap: 0 16px;
+    margin-bottom: 4px;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .debug-vdu-item {
+    padding-left: 2ch;
+    text-indent: -2ch;
+    color: #eee;
+
+    &::before {
+      content: "";
+      display: inline-block;
+      width: 1ch;
+      height: 1ch;
+      margin-right: 1ch;
+      border: 2px solid var(--marker-colour);
+      vertical-align: middle;
+      text-indent: 0;
+    }
+  }
+
+  .debug-vdu-note {
+    grid-column: 1 / -1;
+    color: #c0a060;
+
+    &:empty {
+      display: none;
+    }
   }
 
   .debug-status {
