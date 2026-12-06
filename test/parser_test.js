@@ -1401,6 +1401,48 @@ describe("Type mismatches", () => {
         assert.deepStrictEqual(marked(text), expected);
     });
 
+    // + of a known type and a FN, whose type is not known, is the known type: the whole is a Type mismatch if the FN
+    // turns out to give the other, as the ROM does for both a numeric and a string FN (rows of type-inference-331).
+    it.each([
+        ['IFA$=1+FNn P."X"', ["="]],
+        ['IFA$=FNn+1 P."X"', ["="]],
+        ['IFA$=1+FNs P."X"', ["="]],
+        ['IFA$=FNs+1 P."X"', ["="]],
+        ['IFA%="x"+FNn P."X"', ["="]],
+        ['IFA%=FNn+"x" P."X"', ["="]],
+        ['IFA%="x"+FNs P."X"', ["="]],
+        ['IFA%=FNs+"x" P."X"', ["="]],
+        ["IFA$=1+FNn+FNs", ["="]],
+        ["IFA$=FNn+FNs+1", ["="]],
+        ["X=1+FNn+A$", ["+"]],
+        ["X=FNn+A$+1", ["+"]],
+        ['X=ABS(1+FNn)+LEN("x"+FNs)', []],
+        ['IFA$=+FNn P."X"', []],
+        ['IFA$=+FNs P."X"', []],
+        ['IFA$=A$+FNs P."X"', []],
+        ['IFA$=FNs+A$ P."X"', []],
+        ['IFA%=1+FNn P."X"', []],
+        ['IFA%=FNn+1 P."X"', []],
+        ['IFA$="x"+FNs P."X"', []],
+        ['IFA$=FNs+"x" P."X"', []],
+        ["IFFNn+FNs=FNs+FNn P.1", []],
+        ["X=1+FNn", []],
+        ["X=FNn+1", []],
+        ['A$="x"+FNs', []],
+        ['A$=FNs+"x"', []],
+        ["X=1+FNn-FNs", []],
+        ['IFA$=1+FNn-FNs P."X"', ["="]],
+        ['IFA%="x"+FNs+FNn P."X"', ["="]],
+    ])("%s should mark %j, on BASIC II and IV", (text, expected) => {
+        for (const dialect of [BasicIIDialect, BasicIVDialect])
+            assert.deepStrictEqual(
+                programProblems(readLines(text, dialect))
+                    .filter(problem => problem.stricter)
+                    .map(problem => text.slice(problem.start, problem.end)),
+                expected,
+            );
+    });
+
     it("should say what BASIC does and which way round", () => {
         const [problem] = programProblems(readLines('PRINT"X"DIV 2', ModelBDialect));
         assert.strictEqual(

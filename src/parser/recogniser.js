@@ -113,6 +113,9 @@ const needs = (by, type = Num) => ({by, type});
 const Indirection = {"?": needs("?"), "!": needs("!"), $: needs("$")};
 const MinusNeeds = needs("-");
 const SpcNeeds = needs("SPC");
+// What + gives: the type of both sides if they agree, of the one that is known if the other is not (the whole is a
+// Type mismatch if the unknown turns out to be the other type), and not known if they are known and differ.
+const sumType = (left, right) => (left && right && left !== right ? undefined : (left ?? right));
 const typeOfName = text => (text.endsWith("$") ? Str : Num);
 const typeOfKeyword = keyword =>
     UnknownResult.has(keyword) ? undefined : typeOfName(keyword.replace(/\($/, ""));
@@ -790,7 +793,7 @@ export class Recogniser {
             if (!adds) this.numeric(operator, this.type, "after");
             else if (left && this.type && left !== this.type)
                 this.mismatch(operator, `+ cannot add ${this.type} to ${left}`);
-            left = adds ? (left === this.type ? left : undefined) : Num;
+            left = adds ? sumType(left, this.type) : Num;
         }
         this.type = left;
     }

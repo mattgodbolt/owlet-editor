@@ -188,9 +188,12 @@ BASIC does, and shows as an error.
   (`TIME` included), what `?` and `!` give, or an operator's result. Anything else, such as the result of a `FN` or of
   `EVAL`, is not known and is never marked; nor are the arguments of a `FN`, `LEFT$(`, `MID$(`, `INSTR(`, `STRING$(`
   and `TAB(`, assignments, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes a string
-  through (`P.+A$` runs), so it is not marked. The oracle cannot test these marks: a statement that stops with Type
-  mismatch is inconclusive, and in one that does not run (`IF 0 THEN`) the mark is in text BASIC never reads. The other
-  half is the rows recorded for #331 and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`,
+  through (`P.+A$` runs), so it is not marked. A `+` of a known type and an unknown one has the known type, as the
+  line is a Type mismatch if the unknown turns out to be the other (`IFA$=1+FNn P."X"` and `IFA%="x"+FNs P."X"` are red
+  at the `=`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. The oracle
+  cannot test these marks: a statement that stops with Type mismatch is inconclusive, and in one that does not run
+  (`IF 0 THEN`) the mark is in text BASIC never reads. The other half is the rows recorded for #331 (including
+  `IFA%=1+FNf P."X"` and `X=1+FNf`) and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`,
   `X$="A"+"B"`, `X=ASC GET$`, `P.A$?1`, `P.+A$`, `P.SPC1`), which must stay unmarked. Suggested by Olly Betts on #323,
   #331 and #334. Because completions drop a word that makes the statement red, `PRINT"X"D` no longer offers `DIV`,
   `AND`, `OR`, `EOR` or `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
