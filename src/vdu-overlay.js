@@ -227,9 +227,15 @@ export function vduGeometry(state, area) {
 }
 
 // The longest entry that is shown in the legend's fixed-width cells: "Graphics window -1280,-1023,1279,1023". One with
-// more (a position off the screen, or the VDU 5 note) takes a row to itself.
-const LegendEntryChars = 37;
-const OffScreen = " (off the screen)";
+// more (a window with longer values) takes a row to itself.
+export const LegendEntryChars = 37;
+const OffScreen = " (off)";
+const PrintAtGraphicsCursor = " (VDU 5)";
+// What each suffix means, for a tooltip and a screen reader.
+const SuffixMeanings = {
+    [OffScreen]: "off the screen",
+    [PrintAtGraphicsCursor]: "VDU 5: text goes at the graphics cursor",
+};
 
 /**
  * The values the overlay marks, by marker, in the units the VDU commands take: graphics positions and the graphics
@@ -244,7 +250,7 @@ export function describeVduState(state) {
     const inWindow = `${textCursor.x - textWindow.left},${textCursor.y - textWindow.top}`;
     const text = {
         textCursor: state.printAtGraphicsCursor
-            ? `${inWindow} (VDU 5: text goes at the graphics cursor)`
+            ? `${inWindow}${PrintAtGraphicsCursor}`
             : `${inWindow}${isInTextScreen(state, textCursor) ? "" : OffScreen}`,
         textWindow: isWholeTextScreen(state)
             ? "whole screen"
@@ -379,8 +385,19 @@ export class VduOverlay {
         const values = describeVduState(state);
         Markers.forEach(({key, label}, i) => {
             const text = `${label} ${values[key]}`;
-            if (this.items[i].textContent !== text) this.items[i].textContent = text;
-            this.items[i].classList.toggle("debug-vdu-long", text.length > LegendEntryChars);
+            const item = this.items[i];
+            if (item.textContent !== text) {
+                const suffix = Object.keys(SuffixMeanings).find(ending => text.endsWith(ending));
+                if (!suffix) item.textContent = text;
+                else {
+                    const note = element("span", "debug-vdu-suffix", suffix.trim());
+                    note.title = SuffixMeanings[suffix];
+                    note.setAttribute("aria-label", SuffixMeanings[suffix]);
+                    // The suffix's leading space stays outside the span.
+                    item.replaceChildren(text.slice(0, 1 - suffix.length), note);
+                }
+            }
+            item.classList.toggle("debug-vdu-long", text.length > LegendEntryChars);
         });
         this.note.textContent = crtcMatchesMode(state, area)
             ? ""

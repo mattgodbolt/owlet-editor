@@ -299,7 +299,8 @@ canvas.screen-overlay {
 
   .debug-vdu {
     display: grid;
-    // Cells as wide as an entry's longest usual text and its marker, so a changing value never changes the layout.
+    // Cells as wide as the longest text a position, the text cursor or a default-range window can have, with its marker,
+    // so a changing value never changes the layout.
     grid-template-columns: repeat(auto-fill, minmax(calc(var(--entry-chars) * 1ch + 2ch), 1fr));
     gap: 0 16px;
     margin-bottom: 4px;
@@ -315,6 +316,11 @@ canvas.screen-overlay {
 
     &.debug-vdu-long {
       grid-column: 1 / -1;
+    }
+
+    .debug-vdu-suffix {
+      cursor: help;
+      text-decoration: underline dotted;
     }
 
     &::before {

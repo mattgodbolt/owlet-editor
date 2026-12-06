@@ -55,6 +55,27 @@ const WindowsProgram = [
     "MOVE -RND(1200),-RND(1000)",
     "UNTIL FALSE",
 ].join("\n");
+// Puts the origin on the screen and off it, a few frames each.
+const OriginProgram = [
+    "MODE 2",
+    NoCursor,
+    "REPEAT",
+    "N%=N%+1",
+    "IF N% AND 1 THEN VDU 29,-28283;-26251; ELSE VDU 29,0;0;",
+    "T%=TIME:REPEAT UNTIL TIME>T%+3",
+    "UNTIL FALSE",
+].join("\n");
+// Puts the graphics cursor, the previous point and the text cursor (after VDU 5) on the screen and, with the origin
+// at the far end of its range, off it by as much as they can be.
+const OffScreenProgram = [
+    "MODE 2",
+    NoCursor,
+    "REPEAT",
+    "N%=N%+1",
+    "IF N% AND 1 THEN VDU 4,29,0;0;:MOVE 100,100:MOVE 200,200 ELSE VDU 5,29,32767;32767;:MOVE -32768,-32768:MOVE -32768,-32768",
+    "T%=TIME:REPEAT UNTIL TIME>T%+3",
+    "UNTIL FALSE",
+].join("\n");
 const ReprogrammedProgram = ["MODE 1", "VDU 23,0,1,20;0;0;0;", "REPEAT UNTIL FALSE"].join("\n");
 
 const Machines = [
@@ -471,14 +492,16 @@ test.describe("the legend's entries", () => {
      * Each entry's text, width and the number of lines its text takes, at each animation frame until the cursor has
      * been seen at `values` places and there have been `frames` frames.
      */
-    const sampleEntries = (page, frames, values) =>
+    const sampleEntries = (page, frames, values, toggling = null) =>
         page.evaluate(
-            ({frames, values}) =>
+            ({frames, values, toggling}) =>
                 new Promise(resolve => {
                     const limit = 600;
                     const samples = [];
                     const panel = document.getElementById("debugger");
+                    const offScreen = toggling && new RegExp(toggling.pattern);
                     const sample = () => {
+                        const panelBox = panel.getBoundingClientRect();
                         samples.push(
                             [...document.querySelectorAll("#debugger .debug-vdu-item")].map(
                                 item => {
@@ -489,9 +512,16 @@ test.describe("the legend's entries", () => {
                                             Math.round(rect.top),
                                         ),
                                     );
+                                    const box = item.getBoundingClientRect();
                                     return {
                                         text: item.textContent,
-                                        width: item.getBoundingClientRect().width,
+                                        width: box.width,
+                                        box: [
+                                            box.left - panelBox.left,
+                                            box.top - panelBox.top,
+                                            box.width,
+                                            box.height,
+                                        ],
                                         lines: tops.size,
                                         overflow: item.scrollWidth - item.clientWidth,
                                         panelOverflow: panel.scrollWidth - panel.clientWidth,
@@ -500,16 +530,21 @@ test.describe("the legend's entries", () => {
                             ),
                         );
                         const seen = new Set(samples.map(entries => entries[0].text));
+                        const texts = samples.map(entries => entries[toggling?.index ?? 0].text);
+                        const toggled =
+                            !toggling ||
+                            (texts.some(text => offScreen.test(text)) &&
+                                texts.some(text => !offScreen.test(text)));
                         if (
                             samples.length < frames ||
-                            (seen.size < values && samples.length < limit)
+                            ((seen.size < values || !toggled) && samples.length < limit)
                         )
                             requestAnimationFrame(sample);
                         else resolve(samples);
                     };
                     requestAnimationFrame(sample);
                 }),
-            {frames, values},
+            {frames, values, toggling},
         );
 
     for (const {name, program} of Programs)
@@ -543,4 +578,62 @@ test.describe("the legend's entries", () => {
             }
             expect(problems).toEqual([]);
         });
+
+    // Each of these puts what the entry shows on the screen and off it, which adds and removes a suffix, a few frames
+    // apart; no entry may move or change size when it does.
+    const TogglingPrograms = [
+        {name: "an origin on and off the screen", program: OriginProgram, index: 2},
+        {name: "a graphics cursor off the screen", program: OffScreenProgram, index: 0},
+        {name: "a previous point off the screen", program: OffScreenProgram, index: 1},
+        {name: "the text cursor after VDU 5", program: OffScreenProgram, index: 4},
+    ];
+
+    for (const {name, program, index} of TogglingPrograms)
+        test(`keep every entry in place at any window width with ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            test.setTimeout(180000);
+            await page.setViewportSize({width: Widths[0], height: 900});
+            const problems = await open(page, baseURL, program, {});
+            await showOverlay(page);
+            await expect
+                .poll(async () => (await legendItems(page))[index], {timeout: 15000})
+                .toMatch(/\(/);
+
+            // "(off)" or "(VDU 5)" is what is added and taken away.
+            const toggling = {index, pattern: "\\(\\S"};
+            for (const width of Widths) {
+                await page.setViewportSize({width, height: width < 600 ? 844 : 900});
+                await settle(page);
+                const samples = await sampleEntries(page, Frames, 1, toggling);
+                const suffixes = new Set(samples.map(entries => /\(\S/.test(entries[index].text)));
+                expect(suffixes.size, `${width} wide: the suffix comes and goes`).toBe(2);
+                for (const entries of samples) {
+                    expect(entries).toHaveLength(Markers.length);
+                    entries.forEach((entry, i) => {
+                        const where = `${width} wide: ${entry.text}`;
+                        expect(entry.lines, where).toBe(1);
+                        expect(entry.overflow, where).toBeLessThanOrEqual(0);
+                        expect(entry.panelOverflow, where).toBeLessThanOrEqual(0);
+                        expect(entry.box, where).toEqual(samples[0][i].box);
+                    });
+                }
+            }
+            expect(problems).toEqual([]);
+        });
+
+    test("says what a suffix means when it is hovered or read out", async ({page, baseURL}) => {
+        const problems = await open(page, baseURL, OffScreenProgram, {});
+        await showOverlay(page);
+        const suffix = index => legend(page).locator(".debug-vdu-item").nth(index).locator("span");
+        await expect.poll(() => suffix(0).count(), {timeout: 15000}).toBe(1);
+        await expect(suffix(0)).toHaveAttribute("title", "off the screen");
+        await expect(suffix(0)).toHaveAttribute("aria-label", "off the screen");
+        await expect(suffix(0)).toHaveText("(off)");
+        await expect
+            .poll(() => suffix(4).getAttribute("title"), {timeout: 15000})
+            .toBe("VDU 5: text goes at the graphics cursor");
+        expect(problems).toEqual([]);
+    });
 });

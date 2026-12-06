@@ -5,6 +5,7 @@ import {
     crtcMatchesMode,
     describeVduState,
     displayedArea,
+    LegendEntryChars,
     Markers,
     readVduState,
     vduGeometry,
@@ -187,11 +188,11 @@ describe("describeVduState", () => {
                 printAtGraphicsCursor: true,
             }),
             {
-                graphicsCursor: "-2000,1100 (off the screen)",
-                previous: "-1920,1200 (off the screen)",
-                origin: "2000,0 (off the screen)",
+                graphicsCursor: "-2000,1100 (off)",
+                previous: "-1920,1200 (off)",
+                origin: "2000,0 (off)",
                 graphicsWindow: "whole screen",
-                textCursor: "0,0 (VDU 5: text goes at the graphics cursor)",
+                textCursor: "0,0 (VDU 5)",
                 textWindow: "whole screen",
             },
         ],
@@ -210,6 +211,81 @@ describe("describeVduState", () => {
     ];
     it.each(cases)("%s", (_name, state, expected) => {
         expect(describeVduState(state)).toEqual(expected);
+    });
+});
+
+describe("the legend's cell width", () => {
+    const Extremes = [-32768, 32767];
+    const Bytes = [0, 255];
+    const Positions = Extremes.flatMap(x => Extremes.map(y => ({x, y})));
+    const Modes = [0, 1, 2, 4];
+    const label = key => Markers.find(marker => marker.key === key).label;
+    const longest = (key, states) =>
+        Math.max(...states.map(state => `${label(key)} ${describeVduState(state)[key]}`.length));
+
+    // Every graphics position, in every graphics mode, at the ends of what the MOS can keep, which is also what takes
+    // each of them off the screen; and the same with each one on it.
+    const graphicsStates = Modes.flatMap(mode =>
+        [...Positions, {x: 0, y: 0}].flatMap(origin =>
+            [...Positions, {x: 0, y: 0}].flatMap(position =>
+                [...Positions, {x: 0, y: 0}].map(units =>
+                    vdu(mode, {
+                        origin,
+                        previous: position,
+                        graphicsCursor: position,
+                        graphicsCursorUnits: units,
+                    }),
+                ),
+            ),
+        ),
+    );
+    const textStates = [0, 3, 7].flatMap(mode =>
+        [false, true].flatMap(printAtGraphicsCursor =>
+            Bytes.flatMap(left =>
+                Bytes.flatMap(top =>
+                    Bytes.flatMap(x =>
+                        Bytes.map(y =>
+                            vdu(mode, {
+                                printAtGraphicsCursor,
+                                textWindow: {left, top, right: 255, bottom: 255},
+                                textCursor: {x, y},
+                            }),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
+
+    it.each(["graphicsCursor", "previous", "origin"])(
+        "holds the %s at any value, on the screen or off it",
+        key => {
+            expect(longest(key, graphicsStates)).toBeLessThanOrEqual(LegendEntryChars);
+        },
+    );
+
+    it("holds the text cursor at any value, with the VDU 5 note and off the screen", () => {
+        expect(longest("textCursor", textStates)).toBeLessThanOrEqual(LegendEntryChars);
+    });
+
+    it("reaches the widest values and the suffix, so the check above is not vacuous", () => {
+        const widest = vdu(2, {
+            origin: {x: 32767, y: 32767},
+            previous: {x: -32768, y: -32768},
+        });
+        expect(describeVduState(widest).previous).toMatch(/^-294911,-163839 \(/);
+        expect(describeVduState(vdu(2, {origin: {x: -28283, y: -26251}})).origin).toMatch(
+            /^-28283,-26251 \(/,
+        );
+        expect(
+            describeVduState(vdu(2, {textCursor: {x: 255, y: 255}, printAtGraphicsCursor: true}))
+                .textCursor,
+        ).toMatch(/^255,255 \(/);
+    });
+
+    it("is as wide as the graphics window at the widest the default range gives", () => {
+        const defaultRange = "Graphics window -1280,-1023,1279,1023";
+        expect(defaultRange.length).toBe(LegendEntryChars);
     });
 });
 

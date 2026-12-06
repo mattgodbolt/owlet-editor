@@ -139,10 +139,16 @@ What is and is not marked:
 - The origin and the previous point are always marked, the origin sitting in the bottom left corner until a program
   moves it.
 - A window that is the whole screen is not drawn, and the panel says `whole screen`. The text cursor is not drawn after
-  `VDU 5`, when text goes at the graphics cursor, and the panel says so. It is drawn even when the flashing cursor is
+  `VDU 5`, when text goes at the graphics cursor, and the panel says `(VDU 5)` after its value (hover it for the
+  meaning). It is drawn even when the flashing cursor is
   hidden by `VDU 23,1,0`, as it is where the next character will go.
 - A position that is off the screen is not drawn, and no arrow or marker is put at the edge instead; the panel still
-  gives its value, with `(off the screen)` after it.
+  gives its value, with `(off)` after it (hover it, or read it out, for `off the screen`). Adding or removing that
+  note, or the `(VDU 5)` one, never moves anything in the panel: its columns are as wide as the longest a position
+  (36 characters with its name), the text cursor or a window with the default range
+  (`Graphics window -1280,-1023,1279,1023`, 37) can be. A graphics window whose four numbers take more than 21
+  characters between them, commas included, is on a row of its own, as one at the extremes of what `VDU 24` can
+  set (47 characters) is.
 - MODEs 3, 6 and 7 have no graphics, so only the text cursor and window are marked, and the panel says `none in MODE n`
   for the rest. The text window and cursor are in character cells in MODE 7 as in any other mode.
 - The MOS keeps the previous point only to the pixel, so the panel can show it only to the pixel (in
