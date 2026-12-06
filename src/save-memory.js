@@ -87,11 +87,11 @@ export class SaveMemory {
     /** Pauses the emulator, so that what is shown is what is copied, until the dialog closes. */
     open() {
         if (!this.emulator.cpu || this.isOpen) return;
+        this.modal.showModal();
         this.isOpen = true;
         this.resume = this.emulator.running;
         this.emulator.pause();
         this.listViews();
-        this.modal.showModal();
         this.refresh();
     }
 
