@@ -10,6 +10,23 @@ const KeyGapMs = 40;
 
 const IdleMs = 2500;
 
+const SyntaxMarkerDelayMs = 500;
+
+// The fake clock replaces `performance` wholesale, which breaks Monaco's input latency sampling (it reads back the
+// measures it just made), so the real marks and measures are put back; they take no part in any delay.
+async function installFakeClock(page) {
+    await page.addInitScript(() => {
+        window.realPerformance = window.performance;
+    });
+    await page.clock.install();
+    await page.addInitScript(() => {
+        for (const method of ["mark", "measure", "getEntriesByName", "clearMarks", "clearMeasures"])
+            window.performance[method] = window.realPerformance[method].bind(
+                window.realPerformance,
+            );
+    });
+}
+
 const staleBox = page => page.locator(".marker-widget > .stale");
 
 const textStyle = message =>
@@ -101,19 +118,24 @@ test.describe("The problem widget", () => {
     });
 
     test("restarts the idle delay on each edit", async ({page, baseURL}) => {
+        await installFakeClock(page);
         await open(page, baseURL, "10 PRINT 1\n20 GOSUB", "20 GOSUB");
         await line(page, "10 PRINT 1").click();
         await page.keyboard.press("F8");
         await expect(widgetMessage(page)).toBeVisible();
+        // From here the page's timers run only when the test says, so no runner is too slow for the delays below.
+        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
         await page.keyboard.press("End");
-        await page.keyboard.type("2", {delay: KeyGapMs});
-        await page.waitForTimeout(IdleMs - 1000);
-        await page.keyboard.type("0", {delay: KeyGapMs});
+        await page.keyboard.type("2");
+        await page.clock.runFor(IdleMs - 1000);
+        await page.keyboard.type("0");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
         await expect(staleBox(page)).toHaveCount(1);
         // More than the delay since the first edit, less since the last.
-        await page.waitForTimeout(IdleMs - 1000);
+        await page.clock.runFor(IdleMs - 1000);
         await expect(widgetMessage(page)).toBeVisible();
-        await expect(widgetMessage(page)).toHaveCount(0, {timeout: IdleMs});
+        await page.clock.runFor(1000);
+        await expect(widgetMessage(page)).toHaveCount(0);
     });
 
     test("stays open on a problem that is still there however long since an edit", async ({
