@@ -11,6 +11,7 @@ import "monaco-editor/editor/contrib/codeAction/browser/codeActionContributions"
 import {Emulator} from "./emulator";
 import {BasicDebugger} from "./basic-debugger";
 import {SaveMemory} from "./save-memory";
+import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
 import {expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
@@ -207,6 +208,7 @@ export class OwletEditor {
 
         this.emulator = new Emulator($("#emulator"));
         this.saveMemory = new SaveMemory(this.emulator);
+        for (const modal of document.querySelectorAll("dialog.modal")) wrapTab(modal);
         this.emulator.onRunningChange = running => this.showRunning(running);
         this.basicDebugger = new BasicDebugger(this.editor, this.emulator, () => this.dialect);
 
@@ -558,7 +560,7 @@ export class OwletEditor {
     share() {
         const shareModal = document.getElementById("share");
         const copyText = document.getElementById("copyText");
-        shareModal.style.display = "block";
+        shareModal.showModal();
         // A link made with the sound on asks for it, though the browser still needs a click to allow it.
         const sound = this.emulator.sound.isOn ? "?sound" : "";
         copyText.value = `${location.origin}/${sound}#${this.toStateString(this.getBasicText())}`;
@@ -599,7 +601,7 @@ export class OwletEditor {
     }
 
     closeModal() {
-        document.getElementById("share").style.display = "none";
+        document.getElementById("share").close();
         this.saveMemory.close();
     }
 

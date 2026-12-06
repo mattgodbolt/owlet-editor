@@ -80,9 +80,8 @@ export class SaveMemory {
             input.addEventListener("keydown", event => {
                 if (event.key === "Enter") this.copy();
             });
-        document.addEventListener("keydown", event => {
-            if (this.isOpen && event.key === "Escape") this.close();
-        });
+        // Escape closes the dialog itself, so this is where the emulator is let go, however it was closed.
+        this.modal.addEventListener("close", () => this.closed());
     }
 
     /** Pauses the emulator, so that what is shown is what is copied, until the dialog closes. */
@@ -92,14 +91,17 @@ export class SaveMemory {
         this.resume = this.emulator.running;
         this.emulator.pause();
         this.listViews();
-        this.modal.style.display = "block";
+        this.modal.showModal();
         this.refresh();
     }
 
     close() {
+        this.modal.close();
+    }
+
+    closed() {
         if (!this.isOpen) return;
         this.isOpen = false;
-        this.modal.style.display = "none";
         if (this.resume) this.emulator.start();
     }
 

@@ -105,9 +105,9 @@
 </div>
 
 <!-- Modal Share Pop-Up-->
-<div class="modal" id="share">
+<dialog class="modal" id="share" aria-labelledby="share-title">
     <div class="modal-content">
-        <p><b>Share your BBC Micro program</b></p>
+        <p id="share-title"><b>Share your BBC Micro program</b></p>
         <p id="share-content">The web link below contains a copy of the current program. You can save it or share it.</p>
         <input id="copyText" type="text" value="Hello World">
         <div class="modal-actions">
@@ -121,12 +121,12 @@
         </div>
     </div>
 
-</div>
+</dialog>
 
 <!-- Modal Save Pop-Up-->
-<div class="modal" id="save">
+<dialog class="modal" id="save" aria-labelledby="save-title">
     <div class="modal-content">
-        <p><b>Save memory from the emulator (to clipboard)</b></p>
+        <p id="save-title"><b>Save memory from the emulator (to clipboard)</b></p>
         <p id="save-content">Give the range as BASIC expressions: <code>D%</code> to <code>P%-1</code>, or <code>PAGE</code> length <code>TOP-PAGE</code>. Hex is <code>&amp;1900</code>, <code>$1900</code> or <code>0x1900</code>, and <code>?</code> and <code>!</code> read memory. The emulator is paused while this is open.</p>
         <div class="save-range">
             <input id="saveStartAddr" type="text" aria-label="Start address" spellcheck="false" autocomplete="off" autocapitalize="off">
@@ -148,4 +148,4 @@
         </div>
     </div>
 
-</div>
+</dialog>
