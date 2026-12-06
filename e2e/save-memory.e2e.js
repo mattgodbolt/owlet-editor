@@ -99,6 +99,21 @@ test.describe("Save memory", () => {
         expect(problems).toEqual([]);
     });
 
+    test("copies when Return is pressed in either box", async ({page, context, baseURL}) => {
+        const problems = await open(page, context, baseURL, Assembler);
+        await openOn(page, ["D%", "end", "P%-1"]);
+        await page.getByLabel("Start address").press("Enter");
+        await expect(page.locator("#save")).toBeHidden();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AssembledText);
+
+        await page.evaluate(() => navigator.clipboard.writeText("x"));
+        await saveButton(page).click();
+        await page.getByLabel("End address, or length").press("Enter");
+        await expect(page.locator("#save")).toBeHidden();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AssembledText);
+        expect(problems).toEqual([]);
+    });
+
     test("reads the Master's shadow screen when Shadow RAM is chosen, and main RAM as the program does", async ({
         page,
         context,

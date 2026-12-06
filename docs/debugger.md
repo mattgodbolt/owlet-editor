@@ -138,7 +138,9 @@ truncated to a whole number, and the range must lie in &0000 to &FFFF: one that 
 than wrapped round to &0000. A mistake is shown in place of the bytes, as BASIC would say it (`Start: No such
 variable: Q`), and Copy waits until there is none. It opens on the BASIC program (`PAGE` length `TOP-PAGE`) and then
 keeps the range last given, so after changing and running the program again, the same range is a click away. Return
-in either box copies and Escape closes.
+in either box copies and Escape closes. The dialog opens with the start box focused when the primary pointer is a mouse
+(`(pointer: fine)`), and with Cancel focused on a touch screen, so that its on-screen keyboard stays down. The touch
+case is tested only with an emulated touch device, not on a real phone.
 
 Under the range the dialog says how many bytes it covers and how many of them are &0A or &0D, which can break a program
 line, with a button for each of the first twelve that brings it into view. The bytes, up to the first 4096, are shown
