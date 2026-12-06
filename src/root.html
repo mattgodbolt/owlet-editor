@@ -110,13 +110,13 @@
 </div>
 
 <!-- Modal Share Pop-Up-->
-<div class="modal" id="share">
+<dialog class="modal" id="share" aria-labelledby="share-title">
     <div class="modal-content">
-        <p><b>Share your BBC Micro program</b></p>
+        <p id="share-title"><b>Share your BBC Micro program</b></p>
         <p id="share-content">The web link below contains a copy of the current program. You can save it or share it.</p>
         <input id="copyText" type="text" value="Hello World">
         <div class="modal-actions">
-            <button data-action="copy"><i class="fa-solid fa-copy"></i>Copy as URL</button>
+            <button data-action="copy" autofocus><i class="fa-solid fa-copy"></i>Copy as URL</button>
             <button data-action="cassette"><svg class="inline-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1.5 2A1.5 1.5 0 0 0 0 3.5v9A1.5 1.5 0 0 0 1.5 14h.191l1.862-3.724A.5.5 0 0 1 4 10h8a.5.5 0 0 1 .447.276L14.31 14h.191a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 14.5 2zM4 7a1 1 0 1 1 0-2 1 1 0 0 1 0 2m8 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2M6 6a1 1 0 0 1 1-1h2a1 1 0 0 1 0 2H7a1 1 0 0 1-1-1"/><path d="m13.191 14-1.5-3H4.309l-1.5 3z"/></svg>Tape</button>
             <button data-action="disc"><i class="fa-solid fa-floppy-disk"></i>Disc</button>
             <button data-action="jsbeeb"><i class="fa-solid fa-desktop"></i>jsbeeb</button>
@@ -126,12 +126,12 @@
         </div>
     </div>
 
-</div>
+</dialog>
 
 <!-- Modal Save Pop-Up-->
-<div class="modal" id="save">
+<dialog class="modal" id="save" aria-labelledby="save-title">
     <div class="modal-content">
-        <p><b>Save memory from the emulator (to clipboard)</b></p>
+        <p id="save-title"><b>Save memory from the emulator (to clipboard)</b></p>
         <p id="save-content">Give the range as BASIC expressions: <code>D%</code> to <code>P%-1</code>, or <code>PAGE</code> length <code>TOP-PAGE</code>. Hex is <code>&amp;1900</code>, <code>$1900</code> or <code>0x1900</code>, and <code>?</code> and <code>!</code> read memory. The emulator is paused while this is open.</p>
         <div class="save-range">
             <input id="saveStartAddr" type="text" aria-label="Start address" spellcheck="false" autocomplete="off" autocapitalize="off">
@@ -149,8 +149,8 @@
         <pre id="saveText" role="region" aria-label="The text that will be copied"></pre>
         <div class="modal-actions">
             <button id="saveCopy" data-action="copyMem"><i class="fa-solid fa-copy"></i>Copy</button>
-            <button data-action="closeModal"><i class="fa-solid fa-circle-xmark"></i>Cancel</button>
+            <button data-action="closeModal" autofocus><i class="fa-solid fa-circle-xmark"></i>Cancel</button>
         </div>
     </div>
 
-</div>
+</dialog>

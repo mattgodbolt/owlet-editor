@@ -139,6 +139,8 @@ Each has a hover saying what BASIC actually does. They include:
   never reads the `E1`;
 - an empty target in an `ON X GOTO`, `GOSUB` or `PROC` list, as in `ON X GOTO 10,,30`, which BASIC stops at only if the
   value picks it;
+- a `DEF` at the start of a line that is not followed by `FN` or `PROC`, as in `DEFtick`, which BASIC skips and so defines
+  nothing;
 - a `DEF PROC` or `DEF FN` with no name, which BASIC skips but nothing can call, and a `PROC` with no name in an
   `ON ... PROC` list, which BASIC stops at only if the value picks it;
 - a string where BASIC wants a number, or the other way round, as in `X=1+"A"`, which BASIC only rejects

@@ -21,8 +21,9 @@ text alone, apart from the statement being typed (below).
 - **Never red on code the ROM accepts.** The number of false-invalids (the ROM runs a statement, the editor shows it
   red) must be 0 on the recorded tables, the ROM oracle and the saved programs.
 - **Text that is not code is never red:** a comment after `REM`, the items after `DATA`, a `*` command, and the rest
-  of a line after an `ELSE` that starts a statement or a `DEF` that is not `DEF FN` or `DEF PROC`, and an `ON ... GOTO`
-  list after its first target, all of which BASIC skips.
+  of a line after an `ELSE` that starts a statement or a `DEF` that is not `DEF FN` or `DEF PROC` (the `DEF` itself is
+  red, [on purpose](rom-deviations.md#deliberate-deviations-from-the-rom)), and an `ON ... GOTO` list after its first
+  target, all of which BASIC skips.
 - **Unfinished is not red**: a line that BASIC rejects only because something is still to be typed at its end keeps
   its ordinary colours, so a line can be typed a key at a time. `G`, `GOTO`, `GOTO `, `FOR I=1 TO`, `PRINT (1+`,
   `PRINT "HI` (no closing quote yet) and `[LDA` are unfinished, as is a name or keyword that could grow into a longer
@@ -126,12 +127,16 @@ rules.
 - **`TIME$`**, with the `$` straight after `TIME`, is a string value and can be assigned to (`TIME$="..."`).
 - **`ON ... PROC`:** the list can name procedures as well as lines.
 - **Assembler:** the 65C12's `BRA`, `PHX`, `PHY`, `PLX`, `PLY`, `INA`, `DEA`, `STZ` (zero page or absolute, with `,X`),
-  `TRB` and `TSB` (no index); `BIT` takes `#` and `,X`; `INC A` and `DEC A`; `(&70)` as a zero page address for
-  `ADC AND CMP EOR LDA ORA SBC STA` (BASIC ignores what follows the `)` unless it is a comma, which must be `Y`), and
-  `JMP (&1234,X)`. The index register, the `a` of an accumulator operand, the `a` of `ORa` and the size of an `EQU`
-  are read in either case. `ST:` reads as `STZ`, as the third character of a mnemonic is compared in its low five bits
-  (the aliasing rule in [deliberate deviations](rom-deviations.md#deliberate-deviations-from-the-rom)), so it needs an
-  operand. `RMB`, `SMB`, `BBR`, `BBS`, `WAI` and `STP` are not there.
+  `TRB` and `TSB` (no index); `BIT` takes `#` and `,X`; `INC A` and `DEC A`; `(&70)` as a zero page address for `ADC AND
+  CMP EOR LDA ORA SBC STA` (BASIC ignores what follows the `)` unless it is a comma, which must be `Y`), and `JMP
+  (&1234,X)`. The index register, the `a` of an accumulator operand, the `a` of `ORa` and the size of an `EQU` are read
+  in either case. BASIC IV also reads an accumulator operand `A` or `a` by what follows it, where BASIC II reads any
+  operand that starts with a capital `A` as the accumulator (`ASL A2` is `ASL A` on BASIC II and `ASL` of the variable
+  `A2` on BASIC IV, and `ASL a%` the other way round); see [deliberate
+  deviations](rom-deviations.md#deliberate-deviations-from-the-rom). `ST:` reads as `STZ`, as the third character of a
+  mnemonic is compared in its low five bits (the aliasing rule in [deliberate
+  deviations](rom-deviations.md#deliberate-deviations-from-the-rom)), so it needs an operand. `RMB`, `SMB`, `BBR`,
+  `BBS`, `WAI` and `STP` are not there.
 - **Errors:** `Bad Hex` for BASIC IV's `Bad HEX`. `ERROR 5,"x"` is a syntax error, as on BASIC II.
 
 Not covered: `LIST IF`, and BASIC IV's own message wording beyond `Bad Hex`.

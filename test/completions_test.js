@@ -214,6 +214,9 @@ describe("Completions", () => {
             ["PRINT ABS G‸", ["GET"]],
             ["PRINT X$(1)+A‸", ["ABS", "ACS", "ADVAL", "ASC", "ASN", "ATN"]],
             ["PRINT FNx D‸", ["DEG", "DIV"]],
+            ["PRINT 1+FNn A‸", ["ABS", "ACS", "ADVAL", "AND", "ASC", "ASN", "ATN"]],
+            ['PRINT"x"+FNs A‸', ["ABS", "ACS", "ADVAL", "ASC", "ASN", "ATN"]],
+            ['IF"x"+FNs A‸', []],
             // The argument is what is red, so a word of the wrong type is dropped from the candidates (#331).
             ["X=ABS S‸", ["SGN", "SIN", "SQR"]],
             ["X=ASC I‸", ["INKEY$"]],

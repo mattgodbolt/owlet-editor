@@ -29,6 +29,24 @@ BASIC does, and shows as an error.
     space would leave nothing red, the junk is still red but the hover says so, and the fix is "Insert a space after
     STA" in place of the generic junk fix. A mnemonic that takes no operand (`NOPPAGE`) keeps the `\` fix. Suggested by
     Olly Betts on #174.
+  - **An operand that BASIC reads as the accumulator and ignores the rest of** (`ASL A2`, `ASL AB(1)`, `ROL AX,X` on
+    BASIC II; `ASL a%` and `ASL a(1)` on BASIC IV; `ASL A%/0`, `ASL A$`, `ASL A(1)`, `ASL A?1`, `ASL A!1`, `ASL A+1` and
+    `ASL A,X` on both). `ASL`, `LSR`, `ROL` and `ROR` (and `DEC` and `INC` on BASIC IV) take `A` as their operand, and
+    BASIC decides that from the first characters only. BASIC II takes any operand that starts with a capital `A`, so
+    `ASL A2` is `ASL A` (`ASL a` and `ASL a%` are the variables, and `ASL AB` is `ASL A`). BASIC IV takes an `A` or `a`
+    that is not followed by a letter, digit, `_` or backtick, so `ASL a%` and `ASL A$` are `ASL A`, while `ASL A2` and
+    `ASL AB(1)` are the variables, which BASIC II reads as `ASL A`. The rest is ignored, so it is a probable mistake, and
+    its first token is red with a hover that says which of the two BASICs does this and that the instruction is `ASL A`,
+    not what was written. Where the operand and what follows it form an operand that `LDA` would take (all of the
+    above, with `A AND 1` and `A +1`), the program may mean it as an address, so the hover does not say a `\` is
+    probably missing and there is no quick fix; anything else (`ASL A hello`, `ASL A+1 hello`) is the junk mark above,
+    with its "Insert \ before the junk" fix. A plain `ASL A` and `ASL A \ comment` are not marked, nor is an operand
+    the BASIC in use reads as an address (`ASL a%` and `ASL a(1)` on BASIC II, `ASL A2` and `ASL AB(1)` on BASIC IV).
+    Recorded on both ROMs in `asm-accumulator-422`, except `ASL AB(1)` on BASIC IV and `ASL a(1)` on BASIC II, which
+    read an array the recorder does not define (the ROM stops with `Array`, which says nothing about syntax); those two
+    were assembled by hand after a `DIM`, and read the array element (`06 2B` with the element 43). The oracle cannot test these marks (the
+    statement is cut at the first junk and still runs) and lists them as STRICTER. How a program should write an
+    address that starts with an `A` (parentheses, a leading `+`, a rename) is not decided (#422).
   - **An operand that is a keyword spelled in full, straight after a mnemonic** (`STAPAGE`, `LDAGET`, `ASLTOP,X`). The
     name is a variable, which no program can define (BASIC would tokenise its own definition as the keyword), so BASIC
     uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT` is set (`[OPT0:STAPAGE:]` assembles
@@ -146,6 +164,16 @@ BASIC does, and shows as an error.
   that says so. Where the line ends there and the cursor is at its end nothing is red yet, as the name may still be
   typed. Text that only looks like a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists
   these as STRICTER.
+- **A `DEF` that is not followed by `FN` or `PROC`** (`DEFFModd(x)=x MOD2`, `DEF PROVtock:PRINT"Tock"`, `DEFtick`,
+  `DEFEATS=DEFEATS+1`, `DEF `, `DEF GOSUB30:RETURN`). BASIC skips the rest of a line that starts with a `DEF`, whatever
+  follows it, so a mistyped, missing or absent `FN` or `PROC` runs without error on BASIC II and IV (recorded on both
+  ROMs as `def-not-fn-proc-411`; the tokeniser reads `DEFEATS` as `DEF` and `EATS`, and `DEFFModd` as `DEF` and
+  `FModd`) and defines nothing. The `DEF` at the start of a line (after any spaces and an explicit line number) is red,
+  with a hover that says it should be followed by `FN` or `PROC`; what follows is skipped, as BASIC does, so it is
+  not marked. Where the line ends after `DEF`, spaces or the start of `FN` or `PROC` (`DEF`, `DEF `, `DEF P`, `DEF PRO`)
+  and the cursor is at its end nothing is red yet, as the word may still be typed. A `DEF FN` or `DEF PROC` is
+  marked only for having no name (above), and a `DEF` further along a line only for where it is (below). Text that only
+  looks like a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists these as STRICTER.
 - **A `DEF` that does not start a line** (`X=1:DEFPROCa`, `IF X THEN DEFFNa=1`, `REPEAT DEF PROCa`). BASIC looks for the
   `DEF` of a `PROC` or `FN` only at the start of each line, after any spaces (Owlet drops tabs, and an explicit line
   number does not count, as every stored line has one), so a `DEF` anywhere else defines nothing and a call to it stops
@@ -186,14 +214,17 @@ BASIC does, and shows as an error.
   is a string if it is a string constant, a name or function ending in `$`, `$X`, `TIME$` (BASIC IV, where `TIME` and
   the `$` after it are one word) or a bracket round one; a number if it is a number, any other name or function
   (`TIME` included), what `?` and `!` give, or an operator's result. Anything else, such as the result of a `FN` or of
-  `EVAL`, is not known and is never marked; nor are the arguments of a `FN`, `LEFT$(`, `MID$(`, `INSTR(`, `STRING$(`
-  and `TAB(`, assignments, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes a string
-  through (`P.+A$` runs), so it is not marked. The oracle cannot test these marks: a statement that stops with Type
-  mismatch is inconclusive, and in one that does not run (`IF 0 THEN`) the mark is in text BASIC never reads. The other
-  half is the rows recorded for #331 and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`,
-  `X$="A"+"B"`, `X=ASC GET$`, `P.A$?1`, `P.+A$`, `P.SPC1`), which must stay unmarked. Suggested by Olly Betts on #323,
-  #331 and #334. Because completions drop a word that makes the statement red, `PRINT"X"D` no longer offers `DIV`,
-  `AND`, `OR`, `EOR` or `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
+  `EVAL` on its own, is not known and is never marked; nor are the arguments of a `FN`, `LEFT$(`, `MID$(`, `INSTR(`,
+  `STRING$(` and `TAB(`, assignments, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes
+  a string through (`P.+A$` runs), so it is not marked. A `+` of a known type and an unknown one has the known type,
+  as the line is a Type mismatch if the unknown turns out to be the other (`IFA$=1+FNn P."X"` and `IFA%="x"+FNs P."X"`
+  are red at the `=`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. Operators bind in BASIC's order, tightest first: `^`, then `* / MOD DIV`, then `+ -`, then comparisons, then `AND`, then `OR` and `EOR`. So `"x"+FNs*2` is red at the `+`, not the `*`, `IF 2*"x"^2` is red at the `^`, and `IF X OR "Y" AND Z` is red at the `AND`, not the `OR`. A `^` or product that was itself marked has no type, so the operator round it is not marked as well. The oracle cannot test
+  these marks: a statement that stops with Type mismatch is inconclusive, and in one that does not run (`IF 0 THEN`)
+  the mark is in text BASIC never reads. The other half is the rows recorded for #331 (including `IFA%=1+FNf P."X"`
+  and `X=1+FNf`) and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`, `X$="A"+"B"`, `X=ASC GET$`,
+  `P.A$?1`, `P.+A$`, `P.SPC1`), which must stay unmarked. Suggested by Olly Betts on #323, #331 and #334. Because
+  completions drop a word that makes the statement red, `PRINT"X"D` no longer offers `DIV`, `AND`, `OR`, `EOR` or
+  `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
   - **Not a deviation, because BASIC stops on the line anyway**: a string constant after a sign (`PRINT -"A"`,
     `PRINT +"A"`, "No such variable") and `?` or `!` after a string variable (`X=A$?1`, `X=ASC A$?1`, "Syntax error";
     `A$?1=2` is a Mistake). These are red as errors, on the string after the sign and on the `?` after the variable,

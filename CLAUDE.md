@@ -30,3 +30,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Follow existing patterns in the codebase
 
 Always run linters before committing to fix formatting issues automatically.
+
+## GitHub comments written by Claude
+- Every comment, review, issue and pull request description that Claude writes starts with a first line saying it is
+  from Claude, before anything else: `*Claude here, writing on behalf of real-life human Matt.*`. Whether the author
+  is a person or a bot is context a reader needs before reading on, not something to find out at the end (see #423).
+  Commit messages are not covered

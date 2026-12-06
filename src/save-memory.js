@@ -21,6 +21,7 @@ const ProblemsListed = 12;
 const WideRowBytes = 16;
 const NarrowRowBytes = 8;
 const Portrait = "(orientation: portrait)";
+const FinePointer = "(pointer: fine)";
 
 const byId = id => document.getElementById(id);
 const noNames = () => undefined;
@@ -80,26 +81,30 @@ export class SaveMemory {
             input.addEventListener("keydown", event => {
                 if (event.key === "Enter") this.copy();
             });
-        document.addEventListener("keydown", event => {
-            if (this.isOpen && event.key === "Escape") this.close();
-        });
+        // Escape closes the dialog itself, so this is where the emulator is let go, however it was closed.
+        this.modal.addEventListener("close", () => this.closed());
     }
 
     /** Pauses the emulator, so that what is shown is what is copied, until the dialog closes. */
     open() {
         if (!this.emulator.cpu || this.isOpen) return;
+        this.modal.showModal();
+        // The Cancel button's autofocus is where a touch screen stays, so its keyboard does not rise over the dialog.
+        if (matchMedia(FinePointer).matches) this.first.focus();
         this.isOpen = true;
         this.resume = this.emulator.running;
         this.emulator.pause();
         this.listViews();
-        this.modal.style.display = "block";
         this.refresh();
     }
 
     close() {
+        this.modal.close();
+    }
+
+    closed() {
         if (!this.isOpen) return;
         this.isOpen = false;
-        this.modal.style.display = "none";
         if (this.resume) this.emulator.start();
     }
 

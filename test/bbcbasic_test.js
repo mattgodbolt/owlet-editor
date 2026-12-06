@@ -19,7 +19,14 @@ import {mnemonicsFor} from "../src/parser/assembler";
 import {problemCount} from "../src/problem-count";
 import {highlightLine, readLines} from "../src/parser/highlight";
 import {keywords, tokenChar} from "../src/tokens";
-import {falseInvalid, masterVerdicts, RomTokens, verdicts} from "./rom-tables";
+import {
+    falseInvalid,
+    MasterVerdicts,
+    masterVerdicts,
+    RomTokens,
+    RomVerdicts,
+    verdicts,
+} from "./rom-tables";
 import {describe, it} from "vitest";
 import assert from "assert";
 import {editor, MarkerSeverity, Range} from "monaco-editor/editor/editor.api";
@@ -1359,6 +1366,116 @@ describe("Quick fixes and syntax markers", () => {
             [],
         );
     });
+});
+
+// BASIC reads an operand as the accumulator by its first characters, and ignores the rest (#422).
+describe("An operand that BASIC reads as the accumulator", () => {
+    const romBytes = rows =>
+        new Map(
+            rows.flatMap(([text, verdict, bytes]) =>
+                verdict === "ok" && /^([0-9a-f]{2} ?)+$/.test(bytes) ? [[text, bytes]] : [],
+            ),
+        );
+    const roms = [
+        ["BASIC II", ModelBDialect, romBytes(RomVerdicts)],
+        ["BASIC IV", BasicIVDialect, romBytes(MasterVerdicts)],
+    ];
+    const markKind = (text, dialect) => {
+        const markers = getSyntaxMarkers(text, dialect);
+        assert.ok(markers.length <= 1, text);
+        if (!markers.length) return "none";
+        const kinds = {"junk-after-instruction": "junk", "junk-after-accumulator": "explained"};
+        return kinds[markers[0].code] ?? `unexpected code ${markers[0].code}`;
+    };
+    // The statement, then for each BASIC whether it is marked: "explained" says what BASIC reads and has no fix, "junk"
+    // is the generic mark with the fix that inserts a \. The ROM's bytes for each are rows of asm-accumulator-422 (with
+    // AB(1) on BASIC IV and a(1) on BASIC II, which read an array the recorder does not define, checked by hand with
+    // DIM). A statement the ROM reads as the accumulator is marked unless it is just that.
+    it.each([
+        ["ASL A", "none", "none"],
+        ["ASL a", "none", "none"],
+        ["ASL a%", "none", "explained"],
+        ["ASL A2", "explained", "none"],
+        ["ASL AB(1)", "explained", "none"],
+        ["ASL AB", "explained", "none"],
+        ["ASL A%/0", "explained", "explained"],
+        ["ASL A$", "explained", "explained"],
+        ["ASL A(1)", "explained", "explained"],
+        ["ASL A?1", "explained", "explained"],
+        ["ASL A!1", "explained", "explained"],
+        ["ASL A+1", "explained", "explained"],
+        ["ASL a(1)", "none", "explained"],
+        ["ASL A,X", "explained", "explained"],
+        ["ASL A AND 1", "explained", "explained"],
+        ["ASL A +1", "explained", "explained"],
+        ["ASL A+1 \\ note", "explained", "explained"],
+        ["ROL A2", "explained", "none"],
+        ["ROR A%", "explained", "explained"],
+        ["LSR Aa", "explained", "none"],
+        ["ASL A_", "explained", "none"],
+        ["ASL AX,X", "explained", "none"],
+        ["ASL a%,X", "none", "explained"],
+        ["INC a%", "none", "explained"],
+        ["DEC A2", "none", "none"],
+        ["ASL A hello", "junk", "junk"],
+        ["ASL A+1 hello", "junk", "junk"],
+        ["ASL A \\ note", "none", "none"],
+        ["ASL A;x", "junk", "junk"],
+        ["ASL A]", "junk", "junk"],
+    ])(
+        "%s is marked %s on BASIC II and %s on BASIC IV, as the ROM reads it",
+        (statement, ...kinds) => {
+            const text = `[OPT0:${statement}:]`;
+            roms.forEach(([name, dialect, bytes], i) => {
+                const kind = markKind(text, dialect);
+                assert.strictEqual(kind, kinds[i], `${name}: ${text}`);
+                // Only the generic junk marks come with a fix.
+                assert.strictEqual(fixes(text, dialect).length > 0, kind === "junk", `${name} fix`);
+                if (bytes.has(text)) {
+                    const operand = /^\w{3} ([^\\]*)/.exec(statement)[1].trim();
+                    const accumulator = bytes.get(text).split(" ").length === 1;
+                    assert.strictEqual(
+                        kind !== "none",
+                        accumulator && !/^[Aa]$/.test(operand),
+                        name,
+                    );
+                }
+            });
+        },
+    );
+    it.each([
+        [
+            "BASIC II",
+            "ASL A2",
+            "2",
+            ModelBDialect,
+            "BASIC II reads a capital A",
+            "ASL A, not ASL A2",
+        ],
+        ["BASIC II", "ASL AB(1)", "B", ModelBDialect, "whatever follows it, and ignores the rest"],
+        [
+            "BASIC IV",
+            "ASL a%",
+            "%",
+            BasicIVDialect,
+            "BASIC IV reads an A or a that is not followed",
+        ],
+        [
+            "BASIC IV",
+            "DEC A+1 \\ x",
+            "+",
+            BasicIVDialect,
+            "ignores the rest: this is DEC A, not DEC A+1",
+        ],
+    ])(
+        "%s should say what BASIC read of %s, with %j red",
+        (name, statement, red, dialect, ...said) => {
+            const text = `[OPT0:${statement}:]`;
+            const [marker] = getSyntaxMarkers(text, dialect);
+            assert.strictEqual(text.slice(marker.startColumn - 1, marker.endColumn - 1), red);
+            said.forEach(words => assert.ok(marker.message.includes(words), marker.message));
+        },
+    );
 });
 
 // The text each quick fix offered for the line's syntax markers leaves, by title.
@@ -2701,6 +2818,90 @@ describe("Syntax markers", () => {
             "should mark %s with the cursor at the end",
             text => {
                 assert.strictEqual(getSyntaxMarkers(text, dialect, 1, text.length).length, 1);
+            },
+        );
+    });
+    // BASIC skips the rest of a line that starts with a DEF, whatever follows it, so a DEF that is not followed by FN or
+    // PROC runs without error on both ROMs but defines nothing (#411); the DEF is marked on purpose.
+    describe.each([
+        ["BASIC II", ModelBDialect, verdicts],
+        ["BASIC IV", BasicIVDialect, masterVerdicts],
+    ])("a DEF without FN or PROC on %s", (_, dialect, table) => {
+        const Without =
+            "DEF should be followed by FN or PROC, or it defines nothing: BASIC skips the rest of the line, so this runs without error";
+        const marks = (text, ...cursor) =>
+            getSyntaxMarkers(text, dialect, ...cursor).map(m => [
+                m.severity,
+                text.slice(m.startColumn - 1, m.endColumn - 1),
+                m.message,
+            ]);
+        it.each([
+            "DEFFModd(x)=x MOD2",
+            'DEF PROVtock:PRINT"Tock":E.',
+            'DEFtick:P."Tick":E.',
+            "DEFEATS=DEFEATS+1",
+            "DEF ",
+            "DEF",
+            "DEF GOSUB30:RETURN",
+            "DEF X",
+            'DEF "x"',
+            "DEF 1",
+            "DEF F",
+            "DEF PRO",
+            "DEF.",
+            "DEFEND",
+            'DEFPRINT"hi"',
+            "  DEFtick",
+            "DEF REM x",
+            "DEF DATA 1",
+            "DEF ELSE P.1",
+        ])("%s should mark the DEF and nothing else", text => {
+            assert.strictEqual(table.get(text), "ok", text);
+            assert.deepStrictEqual(marks(text), [[MarkerSeverity.Error, "DEF", Without]]);
+        });
+        it.each([
+            "DEF PROCp",
+            "DEF FNa=1",
+            "DEF  FNf",
+            "DEFFN",
+            "DEFPRO.",
+            "DEF PROC(X)",
+            "DEF FN =1",
+            "  DEF FNa=1",
+            "10DEF PROCp",
+            "10 DEF FNa=1",
+            "REM DEFtick",
+            'PRINT "DEFtick"',
+            "DATA DEFtick",
+            "*DEFtick",
+        ])("should leave %j to the other DEF marks", text => {
+            assert.deepStrictEqual(
+                marks(text).filter(([, , message]) => message === Without),
+                [],
+            );
+        });
+        it("should mark a DEF that does not start the line for where it is, not for this", () => {
+            assert.deepStrictEqual(
+                marks("X=1:DEFtick").map(([, , message]) => message),
+                [
+                    "BASIC only reads a DEF at the start of a line, so this defines nothing (and BASIC skips the rest of the line if it runs it)",
+                ],
+            );
+        });
+        it("should mark the DEF after a line number", () => {
+            assert.deepStrictEqual(marks("10 DEFtick"), [[MarkerSeverity.Error, "DEF", Without]]);
+        });
+        // The rest of the word may still be typed where the line ends at the cursor, so nothing is red there yet.
+        it.each(["DEF", "DEF ", "DEF F", "DEF P", "DEF PRO", "DEF PROC"])(
+            "should not mark %s while it is being typed",
+            text => {
+                assert.deepStrictEqual(marks(text, 1, text.length), []);
+            },
+        );
+        it.each(["DEFtick", "DEF X", "DEF PROV", "DEF P5"])(
+            "should mark %s with the cursor at the end",
+            text => {
+                assert.strictEqual(marks(text, 1, text.length).length, 1);
             },
         );
     });
