@@ -160,7 +160,8 @@ describe("describeVduState", () => {
                 previous: "100,48",
                 origin: "640,512",
                 graphicsWindow: "-400,-300,400,300",
-                textCursor: "8,14",
+                // The MOS keeps the cursor from the screen's corner; VDU 31, TAB and POS take it from the window's.
+                textCursor: "3,4",
                 textWindow: "5,20,30,10",
             },
         ],
@@ -237,6 +238,8 @@ describe("Markers", () => {
     const rgb = colour => [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16));
     // A colour is taken for a BBC one if it is a small fraction of the colour cube's diagonal from it.
     const MinimumDistance = 100;
+    // Two marks are told apart by colour when they are at least this far apart.
+    const MinimumMarkerDistance = 80;
 
     it("have colours that are not near any of the BBC Micro's", () => {
         const nearest = Markers.map(({colour}) =>
@@ -247,8 +250,13 @@ describe("Markers", () => {
         expect(Math.min(...nearest)).toBeGreaterThanOrEqual(MinimumDistance);
     });
 
-    it("have colours that differ from each other", () => {
-        expect(new Set(Markers.map(({colour}) => colour)).size).toBe(Markers.length);
+    it("have colours that are not near each other", () => {
+        const distances = Markers.flatMap(({colour: a}, i) =>
+            Markers.slice(i + 1).map(({colour: b}) =>
+                Math.hypot(...rgb(a).map((c, k) => c - rgb(b)[k])),
+            ),
+        );
+        expect(Math.min(...distances)).toBeGreaterThanOrEqual(MinimumMarkerDistance);
     });
 });
 

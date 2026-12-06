@@ -31,6 +31,14 @@ function element(tag, className, text) {
     return node;
 }
 
+function rememberedVdu() {
+    try {
+        return localStorage.getItem(ShowVduKey) === "true";
+    } catch {
+        return false;
+    }
+}
+
 function variable({name, value}) {
     const item = element("div", "debug-variable", "");
     item.title = `${name} = ${value}`;
@@ -97,7 +105,7 @@ export class BasicDebugger {
         this.beamWanted = localStorage.getItem(ShowBeamKey) === "true";
         this.beamButton.setAttribute("aria-pressed", String(this.beamWanted));
         this.vduToggle = document.getElementById("show-vdu");
-        this.vduToggle.checked = localStorage.getItem(ShowVduKey) === "true";
+        this.vduToggle.checked = rememberedVdu();
         this.vduToggle.addEventListener("change", () => this.toggleVdu());
         this.vdu = new VduOverlay(
             emulator,
@@ -141,8 +149,12 @@ export class BasicDebugger {
     }
 
     toggleVdu() {
-        localStorage.setItem(ShowVduKey, String(this.vduToggle.checked));
         this.showVdu();
+        try {
+            localStorage.setItem(ShowVduKey, String(this.vduToggle.checked));
+        } catch {
+            // Storage is not available, so the box is not remembered.
+        }
     }
 
     showVdu() {

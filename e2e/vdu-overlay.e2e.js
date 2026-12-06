@@ -297,15 +297,58 @@ for (const {name, state, mode} of Machines) {
             await expect(legend(page)).toBeHidden();
             expect(await drawnPixels(page)).toBe(0);
             expect(await page.evaluate(() => window.theEmulator.onPaint)).toBeNull();
+            // Its pixels are freed, not just hidden.
+            expect(await overlay(page).evaluate(canvas => [canvas.width, canvas.height])).toEqual([
+                0, 0,
+            ]);
 
             await vduToggle(page).check();
             await expect(overlay(page)).toBeVisible();
+            await expect(legend(page)).toBeVisible();
+            expect(await page.evaluate(() => typeof window.theEmulator.onPaint)).toBe("function");
             await debugButton(page).click();
             await expect(overlay(page)).toBeHidden();
+            await expect(legend(page)).toBeHidden();
+            expect(await page.evaluate(() => window.theEmulator.onPaint)).toBeNull();
+            expect(await overlay(page).evaluate(canvas => [canvas.width, canvas.height])).toEqual([
+                0, 0,
+            ]);
             expect(problems).toEqual([]);
         });
     });
 }
+
+test.describe("on a phone", () => {
+    test.use({viewport: {width: 390, height: 844}});
+
+    test("the whole legend shows, and the overlay stays over the screen", async ({
+        page,
+        baseURL,
+    }) => {
+        const problems = await open(page, baseURL, GraphicsProgram(1), {});
+        await showOverlay(page);
+        await expect.poll(() => marksOf(page, Colours.graphicsCursor)).not.toBeNull();
+        await settle(page);
+
+        const fit = await page.evaluate(() => {
+            const panel = document.getElementById("debugger");
+            const items = [...panel.querySelectorAll(".debug-vdu-item")];
+            const last = items[items.length - 1].getBoundingClientRect();
+            return {
+                items: items.length,
+                scrollable: panel.scrollHeight - panel.clientHeight,
+                lastBelowPanel: last.bottom - panel.getBoundingClientRect().bottom,
+            };
+        });
+        expect(fit.items).toBe(Markers.length);
+        expect(fit.scrollable).toBeLessThanOrEqual(0);
+        expect(fit.lastBelowPanel).toBeLessThanOrEqual(0);
+        for (const difference of await expectOverScreen(page))
+            expect(difference).toBeLessThanOrEqual(1);
+        await expectGraphicsMarksOnPicture(page);
+        expect(problems).toEqual([]);
+    });
+});
 
 test.describe("a program that moves the cursor", () => {
     test("is followed while it runs, and stops being while paused", async ({page, baseURL}) => {
@@ -366,7 +409,8 @@ test.describe("MODE 7", () => {
             "Previous point none in MODE 7",
             "Graphics origin none in MODE 7",
             "Graphics window none in MODE 7",
-            "Text cursor 8,14",
+            // After PRINT TAB(5,4), which is from the window's corner; the window is at 3,10 on the screen.
+            "Text cursor 5,4",
             "Text window 3,20,30,10",
         ]);
         expect(problems).toEqual([]);

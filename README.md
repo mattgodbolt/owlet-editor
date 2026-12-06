@@ -58,8 +58,10 @@ miss.
 
 Tick **Show VDU positions** in the panel to mark the graphics cursor, the previous graphics point (which the triangle
 `PLOT` codes use), the graphics origin and window, and the text cursor and window on the emulator's screen, with their
-values listed in the panel in the units `MOVE`, `VDU 24`, `VDU 28` and `VDU 29` take. It answers "why did my triangle go
-there?", works on the Model B and the Master, running or paused, and is off at first.
+values listed in the panel in the units `MOVE`, `VDU 24`, `VDU 28`, `VDU 29` and `VDU 31` take (the text cursor as
+`VDU 31`, `TAB` and `POS` take it, from the text window's corner; the text window as `VDU 28` does, from the screen's).
+It answers "why did my triangle go there?", works on the Model B and the Master, running or paused, and is off at
+first.
 
 Switch Debug on before running the program (the run button runs it again): it can't know what happened before it was
 on. While Debug is off it costs nothing.

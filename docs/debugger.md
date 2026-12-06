@@ -115,18 +115,22 @@ nothing is marked unless Debug is on. It is for answering "why did my triangle g
 
 | Mark | Drawn as | Colour |
 |---|---|---|
-| Graphics cursor, where the last `MOVE` or `DRAW` ended | a plus | coral, `#ff7a59` |
-| Previous graphics point, the one before it, which `PLOT 85` and the other triangle and parallelogram codes use | a cross | amber, `#e6a23c` |
-| Graphics origin, from `VDU 29` | an L along the x and y axes, with a ring at the origin | sky blue, `#4fb3e8` |
-| Graphics window, from `VDU 24` | a dashed box | green, `#7fd05a` |
+| Graphics cursor, where the last `MOVE` or `DRAW` ended | a plus | rose, `#ff6b8a` |
+| Previous graphics point, the one before it, which `PLOT 85` and the other triangle and parallelogram codes use | a cross | amber, `#e69a2e` |
+| Graphics origin, from `VDU 29` | an L along the x and y axes, with a ring at the origin | blue, `#4f9cf0` |
+| Graphics window, from `VDU 24` | a dashed box | lime, `#8fd44a` |
 | Text cursor | a box round its cell | violet, `#b48cff` |
-| Text window, from `VDU 28` | a dashed box | teal, `#3fbfa0` |
+| Text window, from `VDU 28` | a dashed box | teal, `#2fbfa8` |
 
-The colours are deliberately none of the BBC Micro's eight, so a mark is never mistaken for what the program drew.
-Each has a black edge to show on any colour. Under the marks' names the panel gives their values in the units the VDU
+The colours are deliberately none of the BBC Micro's eight, and are all well apart from each other, so a mark is never
+mistaken for what the program drew or for another mark. Each has a black edge to show on any colour. Under the marks' names the panel gives their values in the units the VDU
 commands take: graphics positions and the graphics window as `MOVE`, `DRAW` and `VDU 24` take them now, in OS units from
-the graphics origin; the origin as `VDU 29` takes it, from the bottom left of the screen; and the text cursor and window
-in character cells, as `VDU 31` and `VDU 28` take them (the cursor from the top left of the screen, not of the window).
+the graphics origin; the origin as `VDU 29` takes it, from the bottom left of the screen; the text window in character
+cells from the top left of the screen, as `VDU 28` takes it; and the text cursor in character cells from the top left of
+the text window, as `VDU 31`, `PRINT TAB`, `POS` and `VPOS` take it. The MOS itself keeps the cursor from the top left of
+the screen, and the mark is drawn at that cell, so after `VDU 28,10,20,60,5` and `PRINT "HELLO";` in MODE 3 the panel
+says `Text cursor 5,0` and `Text window 10,20,60,5` while the box is at column 15 of the screen. With no text window
+set the two are the same.
 For instance, after `VDU 29,640;512;` and `MOVE 100,50:DRAW -200,100` it says `Graphics cursor -200,100`,
 `Previous point 100,48` and `Graphics origin 640,512`.
 
@@ -135,7 +139,8 @@ What is and is not marked:
 - The origin and the previous point are always marked, the origin sitting in the bottom left corner until a program
   moves it.
 - A window that is the whole screen is not drawn, and the panel says `whole screen`. The text cursor is not drawn after
-  `VDU 5`, when text goes at the graphics cursor, and the panel says so.
+  `VDU 5`, when text goes at the graphics cursor, and the panel says so. It is drawn even when the flashing cursor is
+  hidden by `VDU 23,1,0`, as it is where the next character will go.
 - A position that is off the screen is not drawn, and no arrow or marker is put at the edge instead; the panel still
   gives its value, with `(off the screen)` after it.
 - MODEs 3, 6 and 7 have no graphics, so only the text cursor and window are marked, and the panel says `none in MODE n`
@@ -150,13 +155,15 @@ What is and is not marked:
 The marks are read as each frame of the emulator is painted, so they match the picture rather than wherever the program
 has got to since. A frame is built over a whole field and the marks are one instant, so a program that moves something
 within a frame shows where it was when the frame ended: the text cursor, for one, can be marked where a `PRINT TAB(0,0)`
-left it while the flashing cursor in the picture is still after the text. While the emulator is paused the marks are
-read as the machine is, and stay put.
+left it while the flashing cursor in the picture is still after the text. While the emulator is paused it paints no more,
+so the marks stay as they were at its last paint (the machine is read directly only if it has not painted since the box
+was ticked).
 
 How it works: the values are the MOS's VDU variables in main RAM, `&300` to `&319`, `&324` to `&327` and `&355`, and
 VDU status at `&D0`, which are at the same addresses on OS 1.20 and the Master's MOS 3.20, shadow modes included
 (MODE 129 reads as 1). They are read with jsbeeb's `peekmemAsLanguage`, as the rest of Debug reads the machine, which has
-no effect on it. Where the picture lands in jsbeeb's framebuffer is worked out from the 6845's registers as jsbeeb moves
+no effect on it. They are at those fixed addresses, so with a language or ROM that does not keep its VDU variables
+there, the marks are meaningless. Where the picture lands in jsbeeb's framebuffer is worked out from the 6845's registers as jsbeeb moves
 the beam, and the mapping from there to the screen's canvas follows the canvas as it is resized, moved by the panel or the
 phone layout, or the machine is changed. A graphics pixel is the mode's pixel, so the marks are exact to the pixel, which
 the tests check against the emulator's framebuffer in MODEs 0, 1, 2, 4 and 7 on a Model B and MODE 129 on a Master.
@@ -167,9 +174,10 @@ While Debug is off nothing is read from the machine and nothing is hooked, so it
 emulator notes, through jsbeeb's write hook, writes to the resident integers, where BASIC was and which handler was set
 when the OS takes an error, and when a statement of the program starts or BASIC moves on; that adds a little work to
 each write the program makes. Debug is not remembered between visits. Show VDU positions adds, while it is ticked and
-Debug is on, a read of about thirty bytes and a comparison with the last as each frame is painted, and a small
-transparent canvas that is painted again only when a value, the picture or the screen's place changes; unticked, it
-reads nothing and paints nothing.
+Debug is on, a read of nine VDU variables (32 bytes) as each frame is painted, and on each
+animation frame three `getBoundingClientRect` calls and the comparison of a `JSON.stringify` of what it would draw with
+what it last drew. The small transparent canvas is painted again only when that changes; unticked, nothing is read or
+painted.
 
 ## Save memory: copying bytes into a program
 

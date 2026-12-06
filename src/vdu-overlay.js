@@ -21,9 +21,38 @@ const PixelRowsPerTextScreen = 500;
 // jsbeeb draws teletext three 1MHz characters after where the 6845's timing puts it.
 const TeletextDelayPixels = 48;
 const PixelsPerCharacter = {fast: 8, slow: 16};
+// The 6845's registers, as jsbeeb's video keeps them in `regs`.
+const Crtc = {
+    HorizontalTotal: 0,
+    HorizontalDisplayed: 1,
+    HorizontalSyncPosition: 2,
+    SyncWidths: 3,
+    VerticalTotal: 4,
+    VerticalAdjust: 5,
+    VerticalDisplayed: 6,
+    VerticalSyncPosition: 7,
+    InterlaceMode: 8,
+    ScanLinesPerRow: 9,
+};
+const HorizontalSyncWidthMask = 0x0f;
+const VerticalAdjustMask = 0x1f;
+const InterlaceMask = 3;
+const InterlaceSyncAndVideo = 3;
+// jsbeeb's beam is this many pixels short of the middle of the horizontal sync, and four more if its width is odd.
+const BeamLagPixels = 8;
+const OddSyncPixels = 4;
+// jsbeeb's framebuffer has two rows for each scan line.
+const FramebufferRowsPerScanLine = 2;
 const MarkerLineWidth = 1.5;
 const OutlineWidthRatio = 3;
 const WindowDash = [6, 3];
+// In CSS pixels: the arms of each mark from its centre, and the origin's axes and ring (the ring's radius a fraction of
+// its arm).
+const OriginSize = 10;
+const PreviousSize = 6;
+const CursorSize = 8;
+const AxisLengthRatio = 2;
+const RingRadiusRatio = 3;
 
 // Each mode's character cells, the pixels across a graphics line (0 for a mode without graphics) and the framebuffer
 // rows the picture takes.
@@ -42,12 +71,12 @@ const TeletextMode = 7;
 // Deliberately none of the BBC Micro's eight colours (each of red, green and blue fully on or off), so that a mark is
 // never taken for the program's own output.
 export const Markers = [
-    {key: "graphicsCursor", label: "Graphics cursor", colour: "#ff7a59"},
-    {key: "previous", label: "Previous point", colour: "#e6a23c"},
-    {key: "origin", label: "Graphics origin", colour: "#4fb3e8"},
-    {key: "graphicsWindow", label: "Graphics window", colour: "#7fd05a"},
+    {key: "graphicsCursor", label: "Graphics cursor", colour: "#ff6b8a"},
+    {key: "previous", label: "Previous point", colour: "#e69a2e"},
+    {key: "origin", label: "Graphics origin", colour: "#4f9cf0"},
+    {key: "graphicsWindow", label: "Graphics window", colour: "#8fd44a"},
     {key: "textCursor", label: "Text cursor", colour: "#b48cff"},
-    {key: "textWindow", label: "Text window", colour: "#3fbfa0"},
+    {key: "textWindow", label: "Text window", colour: "#2fbfa8"},
 ];
 
 function signed16(peek, address) {
@@ -90,18 +119,26 @@ export function readVduState(peek) {
 export function displayedArea(video) {
     const regs = video.regs;
     const pixelsPerCharacter = video.halfClock ? PixelsPerCharacter.slow : PixelsPerCharacter.fast;
-    const hsyncWidth = regs[3] & 0x0f;
-    let x = (regs[0] + 1 - regs[2] - (hsyncWidth >> 1)) * pixelsPerCharacter - 8;
-    if (hsyncWidth & 1) x -= 4;
+    const hsyncWidth = regs[Crtc.SyncWidths] & HorizontalSyncWidthMask;
+    const halfHsyncWidth = hsyncWidth >> 1;
+    let x =
+        (regs[Crtc.HorizontalTotal] + 1 - regs[Crtc.HorizontalSyncPosition] - halfHsyncWidth) *
+            pixelsPerCharacter -
+        BeamLagPixels;
+    if (hsyncWidth & 1) x -= OddSyncPixels;
     if (video.teletextMode) x += TeletextDelayPixels;
-    const interlacedVideo = (regs[8] & 3) === 3;
-    const linesPerRow = interlacedVideo ? (regs[9] >> 1) + 1 : regs[9] + 1;
-    const y = 2 * ((regs[4] + 1 - regs[7]) * linesPerRow + (regs[5] & 0x1f));
+    const interlacedVideo = (regs[Crtc.InterlaceMode] & InterlaceMask) === InterlaceSyncAndVideo;
+    const scanLinesPerRow = regs[Crtc.ScanLinesPerRow];
+    const linesPerRow = interlacedVideo ? (scanLinesPerRow >> 1) + 1 : scanLinesPerRow + 1;
+    const rowsBeforePicture = regs[Crtc.VerticalTotal] + 1 - regs[Crtc.VerticalSyncPosition];
+    const y =
+        FramebufferRowsPerScanLine *
+        (rowsBeforePicture * linesPerRow + (regs[Crtc.VerticalAdjust] & VerticalAdjustMask));
     return {
         x,
         y,
-        width: regs[1] * pixelsPerCharacter,
-        height: regs[6] * linesPerRow * 2,
+        width: regs[Crtc.HorizontalDisplayed] * pixelsPerCharacter,
+        height: regs[Crtc.VerticalDisplayed] * linesPerRow * FramebufferRowsPerScanLine,
         teletext: !!video.teletextMode,
     };
 }
@@ -195,14 +232,17 @@ const OffScreen = " (off the screen)";
  * The values the overlay marks, by marker, in the units the VDU commands take: graphics positions and the graphics
  * window as MOVE, DRAW and VDU 24 take them now, that is in OS units from the graphics origin (the previous point only
  * to the pixel, which is all the MOS keeps of it, and the window's edges to a pixel's), the origin as VDU 29 takes it,
- * from the bottom left of the screen, and the text cursor and window in character cells, as VDU 31 and VDU 28 do.
+ * from the bottom left of the screen, the text cursor in character cells from the text window's top left, as VDU 31,
+ * TAB, POS and VPOS take it (the MOS keeps it from the screen's), and the text window in character cells from the
+ * screen's top left, as VDU 28 takes it.
  */
 export function describeVduState(state) {
     const {mode, textWindow, textCursor, origin, previous, graphicsWindow} = state;
+    const inWindow = `${textCursor.x - textWindow.left},${textCursor.y - textWindow.top}`;
     const text = {
         textCursor: state.printAtGraphicsCursor
-            ? `${textCursor.x},${textCursor.y} (VDU 5: text goes at the graphics cursor)`
-            : `${textCursor.x},${textCursor.y}${isInTextScreen(state, textCursor) ? "" : OffScreen}`,
+            ? `${inWindow} (VDU 5: text goes at the graphics cursor)`
+            : `${inWindow}${isInTextScreen(state, textCursor) ? "" : OffScreen}`,
         textWindow: isWholeTextScreen(state)
             ? "whole screen"
             : `${textWindow.left},${textWindow.bottom},${textWindow.right},${textWindow.top}`,
@@ -276,13 +316,13 @@ export class VduOverlay {
         if (on === this.on) return;
         this.on = on;
         this.forget();
-        this.legend.hidden = !on;
         this.emulator.onPaint = on ? (video, shown) => this.read(video, shown) : null;
         if (on) this.update();
         else this.hide();
     }
 
     hide() {
+        this.legend.hidden = true;
         if (this.canvas.hidden) return;
         this.canvas.hidden = true;
         // Frees the canvas's pixels.
@@ -300,8 +340,11 @@ export class VduOverlay {
         if (!this.on) return;
         const {cpu, rebuilding, painted: picture} = this.emulator;
         // A machine that has just been replaced shows the last one's picture until it paints its own.
-        if (!cpu || rebuilding || picture?.video !== cpu.video) return this.hide();
-        // A paused machine paints nothing, so it is read as it is.
+        if (!cpu || rebuilding || picture?.video !== cpu.video) {
+            this.painted = null;
+            return this.hide();
+        }
+        // Read here only until a paint of this machine has been taken, so a paused machine shows its last paint.
         if (this.painted?.video !== cpu.video) this.read(cpu.video, this.emulator.shownArea);
         this.draw(this.painted);
     }
@@ -323,6 +366,7 @@ export class VduOverlay {
         if (key === this.drawn) return;
         this.drawn = key;
         this.showLegend(state, area);
+        this.legend.hidden = false;
         this.place(place, ratio);
         this.paintMarks(vduGeometry(state, area), shown, ratio);
     }
@@ -368,10 +412,10 @@ export class VduOverlay {
         if (textWindow) rect(textWindow, colour.textWindow, WindowDash);
         if (textCursor) rect(textCursor, colour.textCursor, []);
         if (graphicsWindow) rect(graphicsWindow, colour.graphicsWindow, WindowDash);
-        if (origin) this.axes(point(origin), colour.origin, 10 * ratio);
-        if (previous) this.cross(point(previous), colour.previous, 6 * ratio, true);
+        if (origin) this.axes(point(origin), colour.origin, OriginSize * ratio);
+        if (previous) this.cross(point(previous), colour.previous, PreviousSize * ratio, true);
         if (graphicsCursor)
-            this.cross(point(graphicsCursor), colour.graphicsCursor, 8 * ratio, false);
+            this.cross(point(graphicsCursor), colour.graphicsCursor, CursorSize * ratio, false);
     }
 
     /** Strokes the path `trace` makes in `strokeStyle` over a black edge, so it shows on any colour. */
@@ -417,11 +461,12 @@ export class VduOverlay {
     /** An L of the x and y axes, pointing right and up from the origin, with a ring on it. */
     axes([x, y], strokeStyle, size) {
         this.stroke(strokeStyle, [], ctx => {
-            ctx.moveTo(x + 2 * size, y);
+            const ringRadius = size / RingRadiusRatio;
+            ctx.moveTo(x + AxisLengthRatio * size, y);
             ctx.lineTo(x, y);
-            ctx.lineTo(x, y - 2 * size);
-            ctx.moveTo(x + size / 3, y);
-            ctx.arc(x, y, size / 3, 0, 2 * Math.PI);
+            ctx.lineTo(x, y - AxisLengthRatio * size);
+            ctx.moveTo(x + ringRadius, y);
+            ctx.arc(x, y, ringRadius, 0, 2 * Math.PI);
         });
     }
 }
