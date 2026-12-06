@@ -1306,6 +1306,10 @@ describe("Type mismatches", () => {
         ['X$="A"-1', ["-"]],
         ["PRINT X$*2", ["*"]],
         ["X=1/A$", ["/"]],
+        ["X=1+2*A$", ["*"]],
+        ['X$="a"+1*2', ["+"]],
+        ['X$="a"+1*2+"b"', ["+"]],
+        ["X=1*2+A$", ["+"]],
         ["X=2^A$(1)", ["^"]],
         ['X=1+"A"', ["+"]],
         ["X$=A$+1", ["+"]],
@@ -1434,6 +1438,16 @@ describe("Type mismatches", () => {
         ["X=1+FNn-FNs", []],
         ['IFA$=1+FNn-FNs P."X"', ["="]],
         ['IFA%="x"+FNs+FNn P."X"', ["="]],
+        // * binds tighter than +: the FN is multiplied first, so the + is what is wrong.
+        ['IFA%="x"+FNs*2 P."X"', ["+"]],
+        ['IFA%="x"+FNs-1 P."X"', ["-"]],
+        ['IFA%=FNs*2+"x" P."X"', ["+"]],
+        ['PRINT"x"+FNs*2', ["+"]],
+        ['PRINT"x"+(FNs*2)', ["+"]],
+        ["X=1+FNn*2", []],
+        ["X=2*3+FNn", []],
+        // A product with a string in it is marked once and has no type, so the + is not marked as well.
+        ['PRINT"x"+B$*2', ["*"]],
     ])("%s should mark %j, on BASIC II and IV", (text, expected) => {
         for (const dialect of [BasicIIDialect, BasicIVDialect])
             assert.deepStrictEqual(
