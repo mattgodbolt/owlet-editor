@@ -1402,7 +1402,8 @@ describe("Type mismatches", () => {
     });
 
     // + of a known type and a FN, whose type is not known, is the known type: the whole is a Type mismatch if the FN
-    // turns out to give the other, as the ROM does for both a numeric and a string FN (rows of type-inference-331).
+    // turns out to give the other, as the ROM does for both a numeric and a string FN (checked by hand: the recorded rows pin only the numeric
+    // cases that must run).
     it.each([
         ['IFA$=1+FNn P."X"', ["="]],
         ['IFA$=FNn+1 P."X"', ["="]],
