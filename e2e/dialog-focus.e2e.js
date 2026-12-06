@@ -21,7 +21,7 @@ const Dialogs = [
         opener: "Save memory from the emulator",
         selector: "#save",
         title: "#save-title",
-        start: "Cancel",
+        start: "saveStartAddr",
     },
 ];
 
@@ -77,8 +77,7 @@ for (const dialog of Dialogs) {
     test.describe(`${dialog.name} dialog keeps the keyboard (#380)`, () => {
         test.setTimeout(60000);
 
-        // A button, not the text box that comes first, so that a phone's keyboard does not open over the dialog.
-        test("puts focus on a button when it opens, not on a text box", async ({
+        test("puts focus on its starting control when it opens, with a mouse", async ({
             page,
             context,
             baseURL,
@@ -197,5 +196,26 @@ test.describe("Save memory dialog and the emulator (#380)", () => {
         await press(page, "Escape");
         await expect(page.locator("#save")).toBeHidden();
         await expect.poll(() => page.evaluate(() => window.theEmulator.running)).toBe(true);
+    });
+});
+
+test.describe("Save memory dialog on a touch screen (#380)", () => {
+    test.use({hasTouch: true, isMobile: true});
+    test.setTimeout(60000);
+
+    test("opens and reopens with Cancel focused, so that the keyboard stays down", async ({
+        page,
+        context,
+        baseURL,
+    }) => {
+        const dialog = Dialogs[1];
+        await openDialog(page, context, baseURL, dialog);
+        expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(false);
+        expect(await focused(page, dialog)).toEqual({inside: true, name: "Cancel"});
+        await press(page, "Escape");
+        await expect(page.locator(dialog.selector)).toBeHidden();
+        await opener(page, dialog).tap();
+        await expect(page.locator(dialog.selector)).toBeVisible();
+        expect(await focused(page, dialog)).toEqual({inside: true, name: "Cancel"});
     });
 });

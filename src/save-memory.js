@@ -21,6 +21,7 @@ const ProblemsListed = 12;
 const WideRowBytes = 16;
 const NarrowRowBytes = 8;
 const Portrait = "(orientation: portrait)";
+const FinePointer = "(pointer: fine)";
 
 const byId = id => document.getElementById(id);
 const noNames = () => undefined;
@@ -88,6 +89,8 @@ export class SaveMemory {
     open() {
         if (!this.emulator.cpu || this.isOpen) return;
         this.modal.showModal();
+        // The Cancel button's autofocus is where a touch screen stays, so its keyboard does not rise over the dialog.
+        if (matchMedia(FinePointer).matches) this.first.focus();
         this.isOpen = true;
         this.resume = this.emulator.running;
         this.emulator.pause();
