@@ -6,6 +6,9 @@
 // - BASIC ignores the rest of a statement after a complete instruction, but the first thing there that is not a
 //   "\" comment is marked, since it is almost always a mistake (NOP PRINT, LDA #1 hello, LDA #1] with a : missing);
 //   that includes ";", which BASIC II ignores as it does any junk, so it only appears to be a comment;
+// - an operand that BASIC reads as the accumulator A and then ignores the rest of (ASL A2 on BASIC II, ASL a% on
+//   BASIC IV, ASL A% on both) is marked, since the rest is most likely meant as an expression; where the rest does form
+//   an operand the mark says what BASIC did and offers no fix, as the program may mean it;
 // - BASIC compares only the low five bits of each character of a mnemonic, so it reads 8 as X and ! as A, but a
 //   character that is not a letter there is marked, since LD89 is far more likely a mistyped LDA89 than LDX 9. Where
 //   it is the third character, the two letters before it are marked instead (LD is not an instruction);
@@ -29,11 +32,13 @@ const JunkMessages = new Map([
 ]);
 
 export const JunkAfterInstructionCode = "junk-after-instruction";
+export const JunkAfterAccumulatorCode = "junk-after-accumulator";
 export const SpaceAfterMnemonicCode = "space-after-mnemonic";
 export const CapitaliseRegisterCode = "capitalise-register";
 export const CapitaliseMnemonicCode = "capitalise-mnemonic";
 
 const words = text => new Set(text.split(" "));
+const NameCharacter = /[\w`]/;
 const BasicII = {
     implied: words(
         "BRK CLC CLD CLI CLV DEX DEY INX INY NOP PHA PHP PLA PLP RTI RTS SEC SED SEI TAX TAY TSX TXA TXS TYA",
@@ -59,6 +64,10 @@ const BasicII = {
     lowerCaseIndex: {LDX: "y", STX: "y", LDY: "x", STY: "x"},
     equSize: /[BDSW]/,
     letterA: /^A/,
+    // BASIC II reads a capital A at the start of an operand as the accumulator whatever follows it.
+    readsAccumulator: (text, at) => text[at] === "A",
+    accumulatorRule:
+        "BASIC II reads a capital A at the start of an operand as the accumulator, whatever follows it",
     basicIV: false,
     indexRegister: (mnemonic, registers, register) =>
         registers.includes(register) || register === BasicII.lowerCaseIndex[mnemonic],
@@ -85,6 +94,11 @@ const BasicIV = {
     },
     equSize: /[BDSWbdsw]/,
     letterA: /^[Aa]/,
+    // BASIC IV reads an A or a as the accumulator unless the next character could continue a name.
+    readsAccumulator: (text, at) =>
+        /[Aa]/.test(text[at]) && !NameCharacter.test(text[at + 1] ?? ""),
+    accumulatorRule:
+        "BASIC IV reads an A or a that is not followed by another character of a name as the accumulator",
     indexRegister: (mnemonic, registers, register) => registers.includes(register.toUpperCase()),
     basicIV: true,
 };
@@ -177,17 +191,18 @@ export class Assembler {
         this.operand(mnemonic);
         const operandEnd = r.last.end;
         if (this.comment()) return;
-        let junk = null;
+        const junk = [];
+        while (!r.is("end") && !r.isPunct(":") && !this.isBranchElse()) junk.push(r.next());
         let spaceAdvised = false;
-        while (!r.is("end") && !r.isPunct(":") && !this.isBranchElse()) {
-            const token = r.next();
-            if (junk) continue;
-            junk = token;
+        if (junk.length) {
+            const [token] = junk;
             const space = this.keywordAfterMnemonic(first, mnemonic, operand);
+            const accumulator = space ? null : this.accumulatorJunk(first, mnemonic, operand, junk);
             if (space) {
                 spaceAdvised = true;
                 r.stricter(token, space, SpaceAfterMnemonicCode, operand);
-            } else
+            } else if (accumulator) r.stricter(token, accumulator, JunkAfterAccumulatorCode);
+            else
                 r.stricter(
                     token,
                     JunkMessages.get(token.text) ?? JunkMessage,
@@ -195,6 +210,32 @@ export class Assembler {
                 );
         }
         if (!spaceAdvised) this.keywordNamedOperand(first, mnemonic, operand, operandEnd);
+    }
+
+    // Whether BASIC reads the operand that starts at the token as the accumulator.
+    takesAccumulator(mnemonic, token) {
+        return (
+            this.rules.accumulator.has(mnemonic) &&
+            token.kind === "name" &&
+            this.rules.readsAccumulator(this.recogniser.lexer.text, token.start)
+        );
+    }
+
+    // The message for the junk after an accumulator operand, where the operand and the junk together are one that
+    // BASIC would take for LDA (A2, A%/0, AB(1), A(1), A?1, A+1, A,X): the program may mean it as an address, so it says
+    // what BASIC reads instead and has no fix. Null where the junk is no operand, which is probably a comment missing
+    // its \.
+    accumulatorJunk(first, mnemonic, operand, junk) {
+        const r = this.recogniser;
+        if (r.probing || !this.takesAccumulator(mnemonic, operand)) return null;
+        const {text} = r.lexer;
+        const comment = junk.findIndex(token => token.kind === "punct" && token.text === "\\");
+        const end = junk[comment < 0 ? junk.length - 1 : comment - 1].end;
+        const asLda =
+            text.slice(0, first.start) + "LDA" + text.slice(first.start + mnemonic.length, end);
+        if (!r.valid(asLda, first, operand.start, true)) return null;
+        const written = text.slice(operand.start, end);
+        return `${this.rules.accumulatorRule}, and ignores the rest: this is ${mnemonic} A, not ${mnemonic} ${written}`;
     }
 
     // Marks an operand that begins with a keyword spelled in full, straight after a mnemonic that takes one (STAPAGE,
@@ -385,14 +426,10 @@ export class Assembler {
         const r = this.recogniser;
         const rules = this.rules;
         if (rules.implied.has(mnemonic)) return;
-        const register = r.peek().text;
-        if (
-            rules.accumulator.has(mnemonic) &&
-            r.is("name") &&
-            register.length === 1 &&
-            rules.letterA.test(register)
-        )
+        if (this.takesAccumulator(mnemonic, r.peek())) {
+            r.lexer.split(r.peek(), 1);
             return void (r.next().type = "keyword");
+        }
         if (mnemonic === "JMP" && r.isPunct("(")) return this.indirectJump();
         if (!rules.addressed.has(mnemonic) && !rules.accumulator.has(mnemonic))
             return r.expression();

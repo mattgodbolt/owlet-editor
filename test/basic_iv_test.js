@@ -21,7 +21,8 @@ const stops = (text, dialect) =>
     programProblems(readLines(text, dialect)).some(problem => !problem.stricter);
 
 // Lines BASIC IV runs that are marked on purpose (see docs/rom-deviations.md): what follows a complete instruction is
-// ignored, and an ELSE that no IF is waiting for.
+// ignored, an operand that BASIC reads as the accumulator and ignores the rest of, and an ELSE that no IF is waiting
+// for.
 const StricterThanRom = [
     "[OPT0:STAPAGE:]",
     "[OPT0:LDAGET:]",
@@ -43,6 +44,24 @@ const StricterThanRom = [
     "[OPT0:LDATOP.:]",
     "[OPT0:LDAERL:]",
     "[OPT0:LDARND:]",
+    "[OPT0:ASL a%:]",
+    "[OPT0:ASL A%/0:]",
+    "[OPT0:ASL A$:]",
+    "[OPT0:ASL A(1):]",
+    "[OPT0:ASL A?1:]",
+    "[OPT0:ASL A!1:]",
+    "[OPT0:ASL A+1:]",
+    "[OPT0:ASL a(1):]",
+    "[OPT0:ASL A,X:]",
+    "[OPT0:ASL A AND 1:]",
+    "[OPT0:ASL A +1:]",
+    "[OPT0:ASL A hello:]",
+    "[OPT0:ASL A+1 \\ note:]",
+    "[OPT0:ASL A+1 hello:]",
+    "[OPT0:ROR A%:]",
+    "[OPT0:ASL a.:]",
+    "[OPT0:ASL a%,X:]",
+    "[OPT0:INC a%:]",
     "ON 2 PROC ELSE Y=1",
     "ON 2 PROC:X=1 ELSE Y=1",
     "ON 2 PROC,PROCp",

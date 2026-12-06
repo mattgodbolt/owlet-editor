@@ -29,6 +29,24 @@ BASIC does, and shows as an error.
     space would leave nothing red, the junk is still red but the hover says so, and the fix is "Insert a space after
     STA" in place of the generic junk fix. A mnemonic that takes no operand (`NOPPAGE`) keeps the `\` fix. Suggested by
     Olly Betts on #174.
+  - **An operand that BASIC reads as the accumulator and ignores the rest of** (`ASL A2`, `ASL AB(1)`, `ROL AX,X` on
+    BASIC II; `ASL a%` and `ASL a(1)` on BASIC IV; `ASL A%/0`, `ASL A$`, `ASL A(1)`, `ASL A?1`, `ASL A!1`, `ASL A+1` and
+    `ASL A,X` on both). `ASL`, `LSR`, `ROL` and `ROR` (and `DEC` and `INC` on BASIC IV) take `A` as their operand, and
+    BASIC decides that from the first characters only. BASIC II takes any operand that starts with a capital `A`, so
+    `ASL A2` is `ASL A` (`ASL a` and `ASL a%` are the variables, and `ASL AB` is `ASL A`). BASIC IV takes an `A` or `a`
+    that is not followed by a letter, digit, `_` or backtick, so `ASL a%` and `ASL A$` are `ASL A`, while `ASL A2` and
+    `ASL AB(1)` are the variables, which BASIC II reads as `ASL A`. The rest is ignored, so it is a probable mistake, and
+    its first token is red with a hover that says which of the two BASICs does this and that the instruction is `ASL A`,
+    not what was written. Where the operand and what follows it form an operand that `LDA` would take (all of the
+    above, with `A AND 1` and `A +1`), the program may mean it as an address, so the hover does not say a `\` is
+    probably missing and there is no quick fix; anything else (`ASL A hello`, `ASL A+1 hello`) is the junk mark above,
+    with its "Insert \ before the junk" fix. A plain `ASL A` and `ASL A \ comment` are not marked, nor is an operand
+    the BASIC in use reads as an address (`ASL a%` and `ASL a(1)` on BASIC II, `ASL A2` and `ASL AB(1)` on BASIC IV).
+    Recorded on both ROMs in `asm-accumulator-422`, except `ASL AB(1)` on BASIC IV and `ASL a(1)` on BASIC II, which
+    read an array the recorder does not define (the ROM stops with `Array`, which says nothing about syntax); those two
+    were assembled by hand after a `DIM`, and read the array element (`06 2B` with the element 43). The oracle cannot test these marks (the
+    statement is cut at the first junk and still runs) and lists them as STRICTER. How a program should write an
+    address that starts with an `A` (parentheses, a leading `+`, a rename) is not decided (#422).
   - **An operand that is a keyword spelled in full, straight after a mnemonic** (`STAPAGE`, `LDAGET`, `ASLTOP,X`). The
     name is a variable, which no program can define (BASIC would tokenise its own definition as the keyword), so BASIC
     uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT` is set (`[OPT0:STAPAGE:]` assembles
