@@ -64,7 +64,6 @@ const BasicII = {
     lowerCaseIndex: {LDX: "y", STX: "y", LDY: "x", STY: "x"},
     equSize: /[BDSW]/,
     letterA: /^A/,
-    // BASIC II reads a capital A at the start of an operand as the accumulator whatever follows it.
     readsAccumulator: (text, at) => text[at] === "A",
     accumulatorRule:
         "BASIC II reads a capital A at the start of an operand as the accumulator, whatever follows it",
@@ -94,7 +93,6 @@ const BasicIV = {
     },
     equSize: /[BDSWbdsw]/,
     letterA: /^[Aa]/,
-    // BASIC IV reads an A or a as the accumulator unless the next character could continue a name.
     readsAccumulator: (text, at) =>
         /[Aa]/.test(text[at]) && !NameCharacter.test(text[at + 1] ?? ""),
     accumulatorRule:
@@ -212,7 +210,6 @@ export class Assembler {
         if (!spaceAdvised) this.keywordNamedOperand(first, mnemonic, operand, operandEnd);
     }
 
-    // Whether BASIC reads the operand that starts at the token as the accumulator.
     takesAccumulator(mnemonic, token) {
         return (
             this.rules.accumulator.has(mnemonic) &&
