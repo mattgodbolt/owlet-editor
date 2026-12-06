@@ -37,6 +37,11 @@ const StrayElse =
 const namelessDefinition = word =>
     `DEF ${word} has no name, so nothing can call it (a call needs the name straight after ${word}): BASIC skips a DEF, so this runs without error`;
 
+const FnOrProc = ["FN", "PROC"];
+
+const DefWithoutFnOrProc =
+    "DEF should be followed by FN or PROC, or it defines nothing: BASIC skips the rest of the line, so this runs without error";
+
 const DefNotAtLineStart =
     "BASIC only reads a DEF at the start of a line, so this defines nothing (and BASIC skips the rest of the line if it runs it)";
 
@@ -1166,6 +1171,17 @@ export class Recogniser {
         return typed;
     }
 
+    // Whether the text ends after `def` with nothing but spaces or the start of FN or PROC, at the cursor or in a probe
+    // of what could be typed, so that the rest of the word may still be typed.
+    fnProcMayFollow(def) {
+        const {text} = this.lexer;
+        const typed = this.probing || (this.typingAt !== null && this.typingAt >= text.length);
+        const rest = text.slice(def.end).trimStart();
+        if (!typed || !FnOrProc.some(word => word.startsWith(rest))) return false;
+        if (!this.probing) this.endsAtCursor = true;
+        return true;
+    }
+
     elseFollows() {
         const from = this.peek().start;
         return lexLine(this.lexer.source, this.dialect).some(
@@ -1280,7 +1296,10 @@ export class Recogniser {
             return;
         }
         const token = this.peek();
-        if (token.kind !== "keyword" || !isFnProc(token.kw)) return void this.skipLine();
+        if (token.kind !== "keyword" || !isFnProc(token.kw)) {
+            if (!this.fnProcMayFollow(this.last)) this.stricter(this.last, DefWithoutFnOrProc);
+            return void this.skipLine();
+        }
         this.next();
         if (!this.named() && !this.nameMayFollow(token))
             this.stricter(token, namelessDefinition(token.kw.keyword));

@@ -21,8 +21,9 @@ text alone, apart from the statement being typed (below).
 - **Never red on code the ROM accepts.** The number of false-invalids (the ROM runs a statement, the editor shows it
   red) must be 0 on the recorded tables, the ROM oracle and the saved programs.
 - **Text that is not code is never red:** a comment after `REM`, the items after `DATA`, a `*` command, and the rest
-  of a line after an `ELSE` that starts a statement or a `DEF` that is not `DEF FN` or `DEF PROC`, and an `ON ... GOTO`
-  list after its first target, all of which BASIC skips.
+  of a line after an `ELSE` that starts a statement or a `DEF` that is not `DEF FN` or `DEF PROC` (the `DEF` itself is
+  red, [on purpose](rom-deviations.md#deliberate-deviations-from-the-rom)), and an `ON ... GOTO` list after its first
+  target, all of which BASIC skips.
 - **Unfinished is not red**: a line that BASIC rejects only because something is still to be typed at its end keeps
   its ordinary colours, so a line can be typed a key at a time. `G`, `GOTO`, `GOTO `, `FOR I=1 TO`, `PRINT (1+`,
   `PRINT "HI` (no closing quote yet) and `[LDA` are unfinished, as is a name or keyword that could grow into a longer

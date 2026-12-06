@@ -146,6 +146,16 @@ BASIC does, and shows as an error.
   that says so. Where the line ends there and the cursor is at its end nothing is red yet, as the name may still be
   typed. Text that only looks like a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists
   these as STRICTER.
+- **A `DEF` that is not followed by `FN` or `PROC`** (`DEFFModd(x)=x MOD2`, `DEF PROVtock:PRINT"Tock"`, `DEFtick`,
+  `DEFEATS=DEFEATS+1`, `DEF `, `DEF GOSUB30:RETURN`). BASIC skips the rest of a line that starts with a `DEF`, whatever
+  follows it, so a mistyped, missing or absent `FN` or `PROC` runs without error on BASIC II and IV (recorded on both
+  ROMs as `def-not-fn-proc-411`; the tokeniser reads `DEFEATS` as `DEF` and `EATS`, and `DEFFModd` as `DEF` and
+  `FModd`) and defines nothing. The `DEF` at the start of a line (after any spaces and an explicit line number) is red,
+  with a hover that says it should be followed by `FN` or `PROC`; what follows is skipped, as BASIC does, so it is
+  not marked. Where the line ends after `DEF`, spaces or the start of `FN` or `PROC` (`DEF`, `DEF `, `DEF P`, `DEF PRO`)
+  and the cursor is at its end nothing is red yet, as the word may still be typed. A `DEF FN` or `DEF PROC` is
+  marked only for having no name (above), and a `DEF` further along a line only for where it is (below). Text that only
+  looks like a `DEF` (in a string, after `REM`, `DATA` or `*`) is left alone. The oracle lists these as STRICTER.
 - **A `DEF` that does not start a line** (`X=1:DEFPROCa`, `IF X THEN DEFFNa=1`, `REPEAT DEF PROCa`). BASIC looks for the
   `DEF` of a `PROC` or `FN` only at the start of each line, after any spaces (Owlet drops tabs, and an explicit line
   number does not count, as every stored line has one), so a `DEF` anywhere else defines nothing and a call to it stops

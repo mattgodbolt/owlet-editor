@@ -2704,6 +2704,90 @@ describe("Syntax markers", () => {
             },
         );
     });
+    // BASIC skips the rest of a line that starts with a DEF, whatever follows it, so a DEF that is not followed by FN or
+    // PROC runs without error on both ROMs but defines nothing (#411); the DEF is marked on purpose.
+    describe.each([
+        ["BASIC II", ModelBDialect, verdicts],
+        ["BASIC IV", BasicIVDialect, masterVerdicts],
+    ])("a DEF without FN or PROC on %s", (_, dialect, table) => {
+        const Without =
+            "DEF should be followed by FN or PROC, or it defines nothing: BASIC skips the rest of the line, so this runs without error";
+        const marks = (text, ...cursor) =>
+            getSyntaxMarkers(text, dialect, ...cursor).map(m => [
+                m.severity,
+                text.slice(m.startColumn - 1, m.endColumn - 1),
+                m.message,
+            ]);
+        it.each([
+            "DEFFModd(x)=x MOD2",
+            'DEF PROVtock:PRINT"Tock":E.',
+            'DEFtick:P."Tick":E.',
+            "DEFEATS=DEFEATS+1",
+            "DEF ",
+            "DEF",
+            "DEF GOSUB30:RETURN",
+            "DEF X",
+            'DEF "x"',
+            "DEF 1",
+            "DEF F",
+            "DEF PRO",
+            "DEF.",
+            "DEFEND",
+            'DEFPRINT"hi"',
+            "  DEFtick",
+            "DEF REM x",
+            "DEF DATA 1",
+            "DEF ELSE P.1",
+        ])("%s should mark the DEF and nothing else", text => {
+            assert.strictEqual(table.get(text), "ok", text);
+            assert.deepStrictEqual(marks(text), [[MarkerSeverity.Error, "DEF", Without]]);
+        });
+        it.each([
+            "DEF PROCp",
+            "DEF FNa=1",
+            "DEF  FNf",
+            "DEFFN",
+            "DEFPRO.",
+            "DEF PROC(X)",
+            "DEF FN =1",
+            "  DEF FNa=1",
+            "10DEF PROCp",
+            "10 DEF FNa=1",
+            "REM DEFtick",
+            'PRINT "DEFtick"',
+            "DATA DEFtick",
+            "*DEFtick",
+        ])("should leave %j to the other DEF marks", text => {
+            assert.deepStrictEqual(
+                marks(text).filter(([, , message]) => message === Without),
+                [],
+            );
+        });
+        it("should mark a DEF that does not start the line for where it is, not for this", () => {
+            assert.deepStrictEqual(
+                marks("X=1:DEFtick").map(([, , message]) => message),
+                [
+                    "BASIC only reads a DEF at the start of a line, so this defines nothing (and BASIC skips the rest of the line if it runs it)",
+                ],
+            );
+        });
+        it("should mark the DEF after a line number", () => {
+            assert.deepStrictEqual(marks("10 DEFtick"), [[MarkerSeverity.Error, "DEF", Without]]);
+        });
+        // The rest of the word may still be typed where the line ends at the cursor, so nothing is red there yet.
+        it.each(["DEF", "DEF ", "DEF F", "DEF P", "DEF PRO", "DEF PROC"])(
+            "should not mark %s while it is being typed",
+            text => {
+                assert.deepStrictEqual(marks(text, 1, text.length), []);
+            },
+        );
+        it.each(["DEFtick", "DEF X", "DEF PROV", "DEF P5"])(
+            "should mark %s with the cursor at the end",
+            text => {
+                assert.strictEqual(marks(text, 1, text.length).length, 1);
+            },
+        );
+    });
     // An ON PROC list reads its first target only for 1; any other value looks for an ELSE anywhere on the line. A
     // PROC with no name is marked wherever it could be valid, as with the branch of an IF whose condition is false.
     describe("a PROC with no name in BASIC IV's ON list", () => {
