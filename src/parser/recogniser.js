@@ -107,7 +107,8 @@ export const ForeignOperators = new Map([
     ...["-=", "+=", "/=", "*=", "^=", "<<", ">>"].map(operator => [operator, null]),
 ]);
 const Relations = names("= < > <= >= <>");
-const Arithmetic = names("+ - * / ^");
+const Sums = names("+ -");
+const Products = names("* /");
 // What a value is, where BASIC would give "Type mismatch" if the line ran and it were the other; undefined is not known.
 const Str = "a string";
 const Num = "a number";
@@ -118,6 +119,9 @@ const needs = (by, type = Num) => ({by, type});
 const Indirection = {"?": needs("?"), "!": needs("!"), $: needs("$")};
 const MinusNeeds = needs("-");
 const SpcNeeds = needs("SPC");
+// What + gives: the type of both sides if they agree, of the one that is known if the other is not (the whole is a
+// Type mismatch if the unknown turns out to be the other type), and not known if they are known and differ.
+const sumType = (left, right) => (left && right && left !== right ? undefined : (left ?? right));
 const typeOfName = text => (text.endsWith("$") ? Str : Num);
 const typeOfKeyword = keyword =>
     UnknownResult.has(keyword) ? undefined : typeOfName(keyword.replace(/\($/, ""));
@@ -743,8 +747,20 @@ export class Recogniser {
     }
 
     expression() {
+        this.conjunction();
+        while (this.isKeyword("OR", "EOR")) {
+            const operator = this.next();
+            this.numeric(operator, this.type, "before");
+            this.conjunction();
+            this.numeric(operator, this.type, "after");
+            this.type = Num;
+        }
+    }
+
+    // Tighter than OR and EOR, so X OR "Y" AND Z marks the AND.
+    conjunction() {
         this.relation();
-        while (this.isKeyword("AND", "OR", "EOR")) {
+        while (this.isKeyword("AND")) {
             const operator = this.next();
             this.numeric(operator, this.type, "before");
             this.relation();
@@ -761,8 +777,9 @@ export class Recogniser {
 
     numeric(operator, type, side) {
         const what = operator.kw ? operator.kw.keyword : operator.text;
-        if (type === Str)
-            this.mismatch(operator, `${what} needs numbers, but ${type} is ${side} it`);
+        if (type !== Str) return false;
+        this.mismatch(operator, `${what} needs numbers, but ${type} is ${side} it`);
+        return true;
     }
 
     // BASIC compares only two values: X<Y<Z is an error.
@@ -781,21 +798,50 @@ export class Recogniser {
         }
     }
 
-    sum() {
-        this.operand();
+    // Tighter than a sum, so "x"+FNs*2 adds a number to a string. A product with a string operand has no type, so the
+    // sum around it does not mark the same mistake again.
+    product() {
+        this.power();
         let left = this.type;
         while (
-            (this.peek().kind === "punct" && Arithmetic.has(this.peek().text)) ||
+            (this.peek().kind === "punct" && Products.has(this.peek().text)) ||
             this.isKeyword("MOD", "DIV")
         ) {
             const operator = this.next();
+            let wrong = this.numeric(operator, left, "before");
+            this.power();
+            wrong = this.numeric(operator, this.type, "after") || wrong;
+            left = wrong ? undefined : Num;
+        }
+        this.type = left;
+    }
+
+    // Tighter than a product, so 2*"x"^2 marks the ^.
+    power() {
+        this.operand();
+        let left = this.type;
+        while (this.isPunct("^")) {
+            const operator = this.next();
+            let wrong = this.numeric(operator, left, "before");
+            this.operand();
+            wrong = this.numeric(operator, this.type, "after") || wrong;
+            left = wrong ? undefined : Num;
+        }
+        this.type = left;
+    }
+
+    sum() {
+        this.product();
+        let left = this.type;
+        while (this.peek().kind === "punct" && Sums.has(this.peek().text)) {
+            const operator = this.next();
             const adds = operator.text === "+";
             if (!adds) this.numeric(operator, left, "before");
-            this.operand();
+            this.product();
             if (!adds) this.numeric(operator, this.type, "after");
             else if (left && this.type && left !== this.type)
                 this.mismatch(operator, `+ cannot add ${this.type} to ${left}`);
-            left = adds ? (left === this.type ? left : undefined) : Num;
+            left = adds ? sumType(left, this.type) : Num;
         }
         this.type = left;
     }

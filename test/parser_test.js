@@ -1351,6 +1351,10 @@ describe("Type mismatches", () => {
         ['X$="A"-1', ["-"]],
         ["PRINT X$*2", ["*"]],
         ["X=1/A$", ["/"]],
+        ["X=1+2*A$", ["*"]],
+        ['X$="a"+1*2', ["+"]],
+        ['X$="a"+1*2+"b"', ["+"]],
+        ["X=1*2+A$", ["+"]],
         ["X=2^A$(1)", ["^"]],
         ['X=1+"A"', ["+"]],
         ["X$=A$+1", ["+"]],
@@ -1442,8 +1446,73 @@ describe("Type mismatches", () => {
         ["X=ABS TIME", []],
         ["X=INSTR(A$,B$)+1", []],
         ["X=ABS(A)+LEN(A$)", []],
+        // ^ binds tighter than * / DIV MOD, and AND tighter than OR and EOR.
+        ['IF 2^"x"*2 THEN END', ["^"]],
+        ['IF 2*"x"^2 THEN END', ["^"]],
+        ['IF X AND "Y" OR Z THEN END', ["AND"]],
+        ['IF X OR "Y" AND Z THEN END', ["AND"]],
+        ['IF X AND "Y" EOR Z THEN END', ["AND"]],
+        ['IF X EOR "Y" AND Z THEN END', ["AND"]],
+        ["IF X AND Y OR Z THEN END", []],
+        ["IF X OR Y AND Z THEN END", []],
+        ["IF 1 OR 2 AND 3 THEN END", []],
+        ["X=2^3*4", []],
+        ["X=2*3^4", []],
     ])("%s should mark %j", (text, expected) => {
         assert.deepStrictEqual(marked(text), expected);
+    });
+
+    // + of a known type and a FN, whose type is not known, is the known type: the whole is a Type mismatch if the FN
+    // turns out to give the other, as the ROM does for both a numeric and a string FN (checked by hand: the recorded rows pin only the numeric
+    // cases that must run).
+    it.each([
+        ['IFA$=1+FNn P."X"', ["="]],
+        ['IFA$=FNn+1 P."X"', ["="]],
+        ['IFA$=1+FNs P."X"', ["="]],
+        ['IFA$=FNs+1 P."X"', ["="]],
+        ['IFA%="x"+FNn P."X"', ["="]],
+        ['IFA%=FNn+"x" P."X"', ["="]],
+        ['IFA%="x"+FNs P."X"', ["="]],
+        ['IFA%=FNs+"x" P."X"', ["="]],
+        ["IFA$=1+FNn+FNs", ["="]],
+        ["IFA$=FNn+FNs+1", ["="]],
+        ["X=1+FNn+A$", ["+"]],
+        ["X=FNn+A$+1", ["+"]],
+        ['X=ABS(1+FNn)+LEN("x"+FNs)', []],
+        ['IFA$=+FNn P."X"', []],
+        ['IFA$=+FNs P."X"', []],
+        ['IFA$=A$+FNs P."X"', []],
+        ['IFA$=FNs+A$ P."X"', []],
+        ['IFA%=1+FNn P."X"', []],
+        ['IFA%=FNn+1 P."X"', []],
+        ['IFA$="x"+FNs P."X"', []],
+        ['IFA$=FNs+"x" P."X"', []],
+        ["IFFNn+FNs=FNs+FNn P.1", []],
+        ["X=1+FNn", []],
+        ["X=FNn+1", []],
+        ['A$="x"+FNs', []],
+        ['A$=FNs+"x"', []],
+        ["X=1+FNn-FNs", []],
+        ['IFA$=1+FNn-FNs P."X"', ["="]],
+        ['IFA%="x"+FNs+FNn P."X"', ["="]],
+        // * binds tighter than +: the FN is multiplied first, so the + is what is wrong.
+        ['IFA%="x"+FNs*2 P."X"', ["+"]],
+        ['IFA%="x"+FNs-1 P."X"', ["-"]],
+        ['IFA%=FNs*2+"x" P."X"', ["+"]],
+        ['PRINT"x"+FNs*2', ["+"]],
+        ['PRINT"x"+(FNs*2)', ["+"]],
+        ["X=1+FNn*2", []],
+        ["X=2*3+FNn", []],
+        // A product with a string in it is marked once and has no type, so the + is not marked as well.
+        ['PRINT"x"+B$*2', ["*"]],
+    ])("%s should mark %j, on BASIC II and IV", (text, expected) => {
+        for (const dialect of [BasicIIDialect, BasicIVDialect])
+            assert.deepStrictEqual(
+                programProblems(readLines(text, dialect))
+                    .filter(problem => problem.stricter)
+                    .map(problem => text.slice(problem.start, problem.end)),
+                expected,
+            );
     });
 
     it("should say what BASIC does and which way round", () => {
