@@ -53,8 +53,8 @@ describe("Lexer", () => {
 const KnownGaps = ["X=FNf (1)", "PROCp (1)", 'LIST IF "a"'];
 
 // Lines BASIC II runs that are marked on purpose (see docs/rom-deviations.md): anything but a comment after a complete
-// assembler instruction, a character in a mnemonic that is not a letter but that BASIC reads as one, and an ELSE that
-// no IF is waiting for.
+// assembler instruction, a character in a mnemonic that is not a letter but that BASIC reads as one, an operand that
+// BASIC reads as the accumulator and ignores the rest of, and an ELSE that no IF is waiting for.
 const StricterThanRom = [
     "P.1:ELSE",
     "PRINT X ELSE",
@@ -107,6 +107,29 @@ const StricterThanRom = [
         o => `[OPT0:JMP ${o}:]`,
     ),
     "[OPT0:JMP (1)+(2,X)]",
+    "[OPT0:ASL AB:]",
+    "[OPT0:ASL A%:]",
+    "[OPT0:ASL A2:]",
+    "[OPT0:ASL AB(1):]",
+    "[OPT0:ASL A%/0:]",
+    "[OPT0:ASL A$:]",
+    "[OPT0:ASL A(1):]",
+    "[OPT0:ASL A?1:]",
+    "[OPT0:ASL A!1:]",
+    "[OPT0:ASL A+1:]",
+    "[OPT0:ASL A,X:]",
+    "[OPT0:ASL A AND 1:]",
+    "[OPT0:ASL A +1:]",
+    "[OPT0:ASL A hello:]",
+    "[OPT0:ASL A+1 \\ note:]",
+    "[OPT0:ASL A+1 hello:]",
+    "[OPT0:ROL A2:]",
+    "[OPT0:ROR A%:]",
+    "[OPT0:LSR AB:]",
+    "[OPT0:LSR Aa:]",
+    "[OPT0:ASL A_:]",
+    "[OPT0:ASL a.:]",
+    "[OPT0:ASL AX,X:]",
     "[OPT0:STƀ 9:]",
     "[OPT0:STƂ 9:]",
     "[OPT0:ČDA 9:]",
