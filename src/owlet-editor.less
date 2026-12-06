@@ -299,7 +299,8 @@ canvas.screen-overlay {
 
   .debug-vdu {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(26ch, 1fr));
+    // Cells as wide as an entry's longest usual text and its marker, so a changing value never changes the layout.
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--entry-chars) * 1ch + 2ch), 1fr));
     gap: 0 16px;
     margin-bottom: 4px;
 
@@ -309,19 +310,22 @@ canvas.screen-overlay {
   }
 
   .debug-vdu-item {
-    padding-left: 2ch;
-    text-indent: -2ch;
+    white-space: nowrap;
     color: #eee;
+
+    &.debug-vdu-long {
+      grid-column: 1 / -1;
+    }
 
     &::before {
       content: "";
       display: inline-block;
+      box-sizing: border-box;
       width: 1ch;
       height: 1ch;
       margin-right: 1ch;
       border: 2px solid var(--marker-colour);
       vertical-align: middle;
-      text-indent: 0;
     }
   }
 

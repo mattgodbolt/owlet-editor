@@ -35,6 +35,26 @@ const MovingProgram = [
     "T%=TIME:REPEAT UNTIL TIME>T%+3",
     "UNTIL FALSE",
 ].join("\n");
+// Draws at a random place, so that the graphics cursor and the previous point change at every frame.
+const RandomProgram = [
+    "MODE 2",
+    NoCursor,
+    "REPEAT",
+    "GCOL 0,RND(7)",
+    "PLOT 85,RND(1280),RND(1024)",
+    "UNTIL FALSE",
+].join("\n");
+// Windows and an origin that set every field of the legend to a long value.
+const WindowsProgram = [
+    "MODE 2",
+    NoCursor,
+    "VDU 29,1272;1016;",
+    "VDU 24,-1272;-1016;-8;-8;",
+    "VDU 28,1,30,18,2",
+    "REPEAT",
+    "MOVE -RND(1200),-RND(1000)",
+    "UNTIL FALSE",
+].join("\n");
 const ReprogrammedProgram = ["MODE 1", "VDU 23,0,1,20;0;0;0;", "REPEAT UNTIL FALSE"].join("\n");
 
 const Machines = [
@@ -426,4 +446,101 @@ test.describe("a program that reprograms the video chip", () => {
         );
         expect(problems).toEqual([]);
     });
+});
+
+test.describe("the legend's entries", () => {
+    // The widths a phone, a tablet and a laptop have, and a sweep between them, since an entry that is only just wide
+    // enough for its value wraps only at the windows where a column is at its narrowest.
+    const Frames = 10;
+    const Values = 4;
+    const Widths = [
+        1400,
+        1100,
+        900,
+        700,
+        390,
+        ...Array.from({length: 16}, (_, i) => 1360 - 60 * i),
+        320,
+    ];
+    const Programs = [
+        {name: "a random graphics cursor", program: RandomProgram},
+        {name: "explicit windows", program: WindowsProgram},
+    ];
+
+    /**
+     * Each entry's text, width and the number of lines its text takes, at each animation frame until the cursor has
+     * been seen at `values` places and there have been `frames` frames.
+     */
+    const sampleEntries = (page, frames, values) =>
+        page.evaluate(
+            ({frames, values}) =>
+                new Promise(resolve => {
+                    const limit = 600;
+                    const samples = [];
+                    const panel = document.getElementById("debugger");
+                    const sample = () => {
+                        samples.push(
+                            [...document.querySelectorAll("#debugger .debug-vdu-item")].map(
+                                item => {
+                                    const range = document.createRange();
+                                    range.selectNodeContents(item);
+                                    const tops = new Set(
+                                        [...range.getClientRects()].map(rect =>
+                                            Math.round(rect.top),
+                                        ),
+                                    );
+                                    return {
+                                        text: item.textContent,
+                                        width: item.getBoundingClientRect().width,
+                                        lines: tops.size,
+                                        overflow: item.scrollWidth - item.clientWidth,
+                                        panelOverflow: panel.scrollWidth - panel.clientWidth,
+                                    };
+                                },
+                            ),
+                        );
+                        const seen = new Set(samples.map(entries => entries[0].text));
+                        if (
+                            samples.length < frames ||
+                            (seen.size < values && samples.length < limit)
+                        )
+                            requestAnimationFrame(sample);
+                        else resolve(samples);
+                    };
+                    requestAnimationFrame(sample);
+                }),
+            {frames, values},
+        );
+
+    for (const {name, program} of Programs)
+        test(`never wrap or change width at any window width with ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            test.setTimeout(180000);
+            await page.setViewportSize({width: Widths[0], height: 900});
+            const problems = await open(page, baseURL, program, {});
+            await showOverlay(page);
+            await expect.poll(() => marksOf(page, Colours.graphicsCursor)).not.toBeNull();
+
+            for (const width of Widths) {
+                await page.setViewportSize({width, height: width < 600 ? 844 : 900});
+                await settle(page);
+                const samples = await sampleEntries(page, Frames, Values);
+                // The values do change while the widths are sampled, or the test shows nothing.
+                const cursors = new Set(samples.map(entries => entries[0].text));
+                expect(cursors.size, `${width} wide`).toBeGreaterThanOrEqual(Values);
+                for (const entries of samples) {
+                    expect(entries).toHaveLength(Markers.length);
+                    entries.forEach((entry, i) => {
+                        const where = `${width} wide: ${entry.text}`;
+                        expect(entry.lines, where).toBe(1);
+                        expect(entry.overflow, where).toBeLessThanOrEqual(0);
+                        expect(entry.panelOverflow, where).toBeLessThanOrEqual(0);
+                        expect(entry.width, where).toBe(samples[0][i].width);
+                    });
+                }
+            }
+            expect(problems).toEqual([]);
+        });
 });

@@ -226,6 +226,9 @@ export function vduGeometry(state, area) {
     return geometry;
 }
 
+// The longest entry that is shown in the legend's fixed-width cells: "Graphics window -1280,-1023,1279,1023". One with
+// more (a position off the screen, or the VDU 5 note) takes a row to itself.
+const LegendEntryChars = 37;
 const OffScreen = " (off the screen)";
 
 /**
@@ -300,6 +303,7 @@ export class VduOverlay {
             return item;
         });
         this.note = element("div", "debug-vdu-note", "");
+        legend.style.setProperty("--entry-chars", String(LegendEntryChars));
         legend.replaceChildren(...this.items, this.note);
         this.on = false;
         this.forget();
@@ -376,6 +380,7 @@ export class VduOverlay {
         Markers.forEach(({key, label}, i) => {
             const text = `${label} ${values[key]}`;
             if (this.items[i].textContent !== text) this.items[i].textContent = text;
+            this.items[i].classList.toggle("debug-vdu-long", text.length > LegendEntryChars);
         });
         this.note.textContent = crtcMatchesMode(state, area)
             ? ""
