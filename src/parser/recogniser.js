@@ -103,7 +103,7 @@ export const ForeignOperators = new Map([
 ]);
 const Relations = names("= < > <= >= <>");
 const Sums = names("+ -");
-const Products = names("* / ^");
+const Products = names("* /");
 // What a value is, where BASIC would give "Type mismatch" if the line ran and it were the other; undefined is not known.
 const Str = "a string";
 const Num = "a number";
@@ -742,8 +742,20 @@ export class Recogniser {
     }
 
     expression() {
+        this.conjunction();
+        while (this.isKeyword("OR", "EOR")) {
+            const operator = this.next();
+            this.numeric(operator, this.type, "before");
+            this.conjunction();
+            this.numeric(operator, this.type, "after");
+            this.type = Num;
+        }
+    }
+
+    // Tighter than OR and EOR, so X OR "Y" AND Z marks the AND.
+    conjunction() {
         this.relation();
-        while (this.isKeyword("AND", "OR", "EOR")) {
+        while (this.isKeyword("AND")) {
             const operator = this.next();
             this.numeric(operator, this.type, "before");
             this.relation();
@@ -784,12 +796,26 @@ export class Recogniser {
     // Tighter than a sum, so "x"+FNs*2 adds a number to a string. A product with a string operand has no type, so the
     // sum around it does not mark the same mistake again.
     product() {
-        this.operand();
+        this.power();
         let left = this.type;
         while (
             (this.peek().kind === "punct" && Products.has(this.peek().text)) ||
             this.isKeyword("MOD", "DIV")
         ) {
+            const operator = this.next();
+            let wrong = this.numeric(operator, left, "before");
+            this.power();
+            wrong = this.numeric(operator, this.type, "after") || wrong;
+            left = wrong ? undefined : Num;
+        }
+        this.type = left;
+    }
+
+    // Tighter than a product, so 2*"x"^2 marks the ^.
+    power() {
+        this.operand();
+        let left = this.type;
+        while (this.isPunct("^")) {
             const operator = this.next();
             let wrong = this.numeric(operator, left, "before");
             this.operand();

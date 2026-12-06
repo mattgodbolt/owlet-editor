@@ -190,7 +190,7 @@ BASIC does, and shows as an error.
   `STRING$(` and `TAB(`, assignments, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes
   a string through (`P.+A$` runs), so it is not marked. A `+` of a known type and an unknown one has the known type,
   as the line is a Type mismatch if the unknown turns out to be the other (`IFA$=1+FNn P."X"` and `IFA%="x"+FNs P."X"`
-  are red at the `=`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. `* / ^ MOD DIV` bind tighter than `+ -`, so `"x"+FNs*2` is red at the `+`, not the `*`, and a product that was itself marked has no type, so the sum round it is not marked as well. The oracle cannot test
+  are red at the `=`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. Operators bind in BASIC's order, tightest first: `^`, then `* / MOD DIV`, then `+ -`, then comparisons, then `AND`, then `OR` and `EOR`. So `"x"+FNs*2` is red at the `+`, not the `*`, `IF 2*"x"^2` is red at the `^`, and `IF X OR "Y" AND Z` is red at the `AND`, not the `OR`. A `^` or product that was itself marked has no type, so the operator round it is not marked as well. The oracle cannot test
   these marks: a statement that stops with Type mismatch is inconclusive, and in one that does not run (`IF 0 THEN`)
   the mark is in text BASIC never reads. The other half is the rows recorded for #331 (including `IFA%=1+FNf P."X"`
   and `X=1+FNf`) and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`, `X$="A"+"B"`, `X=ASC GET$`,

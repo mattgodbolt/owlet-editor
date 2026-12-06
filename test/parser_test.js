@@ -1401,6 +1401,18 @@ describe("Type mismatches", () => {
         ["X=ABS TIME", []],
         ["X=INSTR(A$,B$)+1", []],
         ["X=ABS(A)+LEN(A$)", []],
+        // ^ binds tighter than * / DIV MOD, and AND tighter than OR and EOR.
+        ['IF 2^"x"*2 THEN END', ["^"]],
+        ['IF 2*"x"^2 THEN END', ["^"]],
+        ['IF X AND "Y" OR Z THEN END', ["AND"]],
+        ['IF X OR "Y" AND Z THEN END', ["AND"]],
+        ['IF X AND "Y" EOR Z THEN END', ["AND"]],
+        ['IF X EOR "Y" AND Z THEN END', ["AND"]],
+        ["IF X AND Y OR Z THEN END", []],
+        ["IF X OR Y AND Z THEN END", []],
+        ["IF 1 OR 2 AND 3 THEN END", []],
+        ["X=2^3*4", []],
+        ["X=2*3^4", []],
     ])("%s should mark %j", (text, expected) => {
         assert.deepStrictEqual(marked(text), expected);
     });
