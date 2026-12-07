@@ -410,7 +410,7 @@ function boundingBox(pixels) {
     return box;
 }
 
-const areaOf = video => ({...video.displayedArea(), teletext: !!video.teletextMode});
+const areaOf = video => video.displayedArea();
 
 /** What the overlay would mark, from the machine as it is. */
 function marked(machine) {

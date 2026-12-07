@@ -291,7 +291,7 @@ export class VduOverlay {
             video,
             shown,
             state: readVduState(peek),
-            area: area && {...area, teletext: !!video.teletextMode},
+            area,
         };
     }
 
