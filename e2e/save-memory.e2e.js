@@ -95,7 +95,7 @@ test.describe("Save memory", () => {
         await page.locator("#saveCopy").click();
         await expect(page.locator("#save")).toBeHidden();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AssembledText);
-        expect(await running(page)).toBe(true);
+        await expect.poll(() => running(page)).toBe(true);
         expect(problems).toEqual([]);
     });
 
