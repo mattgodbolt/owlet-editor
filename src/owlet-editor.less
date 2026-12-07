@@ -188,6 +188,16 @@ canvas.screen {
   border: none;
 }
 
+// Laid over the screen by VduOverlay, which gives it the screen's place and size.
+canvas.screen-overlay {
+  position: absolute;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 #sound {
   white-space: nowrap;
 
@@ -246,7 +256,9 @@ canvas.screen {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 35%;
+  height: auto;
+  min-height: 35%;
+  max-height: 60%;
   box-sizing: border-box;
   overflow-y: auto;
   padding: 4px 8px;
@@ -257,11 +269,79 @@ canvas.screen {
     display: none;
   }
 
-  #show-beam {
+  .debug-options {
     float: right;
-    height: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px 12px;
     margin: 0 0 4px 8px;
+    color: var(--color-status);
+
+    label {
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    input {
+      width: auto;
+      margin: 0 4px 0 0;
+      vertical-align: middle;
+    }
+  }
+
+  #show-beam {
+    height: auto;
+    margin: 0;
     padding: 2px 8px;
+  }
+
+  .debug-vdu {
+    display: grid;
+    // Cells as wide as the longest text a position, the text cursor or a default-range window can have, with its marker,
+    // so a changing value never changes the layout.
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--entry-chars) * 1ch + 2ch), 1fr));
+    gap: 0 16px;
+    margin-bottom: 4px;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .debug-vdu-item {
+    white-space: nowrap;
+    color: #eee;
+
+    &.debug-vdu-long {
+      grid-column: 1 / -1;
+    }
+
+    .debug-vdu-suffix {
+      cursor: help;
+      text-decoration: underline dotted;
+    }
+
+    &::before {
+      content: "";
+      display: inline-block;
+      box-sizing: border-box;
+      width: 1ch;
+      height: 1ch;
+      margin-right: 1ch;
+      border: 2px solid var(--marker-colour);
+      vertical-align: middle;
+    }
+  }
+
+  .debug-vdu-note {
+    grid-column: 1 / -1;
+    color: #c0a060;
+
+    &:empty {
+      display: none;
+    }
   }
 
   .debug-status {

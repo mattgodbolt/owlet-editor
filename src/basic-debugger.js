@@ -2,6 +2,7 @@ import {editor as monacoEditor, Range} from "monaco-editor/editor/editor.api";
 import ResizeObserver from "resize-observer-polyfill";
 import {BasicWatch} from "./basic-watch";
 import {programStatements, statementAt} from "./statement-map";
+import {VduOverlay} from "./vdu-overlay";
 
 // The classes and scroll bar colour of each kind of mark: the statement running, the one an error stopped the program
 // in, and the one Escape stopped it in, which people press on purpose.
@@ -12,6 +13,7 @@ const Marks = {
 };
 const EscapeError = 17;
 const ShowBeamKey = "showBeam";
+const ShowVduKey = "showVdu";
 // The latest error an ON ERROR handler took is marked strongly for about a second of the program running on.
 const FreshFrames = 50;
 const HandledColour = "#e06060";
@@ -27,6 +29,14 @@ function element(tag, className, text) {
     node.className = className;
     node.textContent = text;
     return node;
+}
+
+function rememberedVdu() {
+    try {
+        return localStorage.getItem(ShowVduKey) === "true";
+    } catch {
+        return false;
+    }
 }
 
 function variable({name, value}) {
@@ -94,6 +104,14 @@ export class BasicDebugger {
         this.beamButton = document.getElementById("show-beam");
         this.beamWanted = localStorage.getItem(ShowBeamKey) === "true";
         this.beamButton.setAttribute("aria-pressed", String(this.beamWanted));
+        this.vduToggle = document.getElementById("show-vdu");
+        this.vduToggle.checked = rememberedVdu();
+        this.vduToggle.addEventListener("change", () => this.toggleVdu());
+        this.vdu = new VduOverlay(
+            emulator,
+            document.getElementById("vdu-overlay"),
+            this.panel.querySelector(".debug-vdu"),
+        );
         this.on = false;
         this.screenShown = true;
         this.program = null;
@@ -130,6 +148,19 @@ export class BasicDebugger {
         this.emulator.showBeam(this.on && this.beamWanted);
     }
 
+    toggleVdu() {
+        this.showVdu();
+        try {
+            localStorage.setItem(ShowVduKey, String(this.vduToggle.checked));
+        } catch {
+            // Storage is not available, so the box is not remembered.
+        }
+    }
+
+    showVdu() {
+        this.vdu.show(this.on && this.screenShown && this.vduToggle.checked);
+    }
+
     forgetShown() {
         this.shown = {
             status: null,
@@ -150,6 +181,7 @@ export class BasicDebugger {
     showPanel() {
         this.panel.hidden = !(this.on && this.screenShown);
         this.reserveScreen();
+        this.showVdu();
     }
 
     reserveScreen() {
@@ -176,6 +208,7 @@ export class BasicDebugger {
         this.showStatus(describe(state, range), state.error ? mark : null);
         this.showHandled(state.basic ? state.handled : {total: 0, errors: []});
         this.showVariables(state.basic ? state : {residents: [], variables: [], routines: []});
+        this.vdu.update();
     }
 
     /**

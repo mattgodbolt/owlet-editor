@@ -56,6 +56,13 @@ which helps when the message isn't on the screen after `VDU 5` or a `CLS`. Escap
 Escape on purpose. Under that, the panel lists the errors that `ON ERROR` handlers took, which are otherwise easy to
 miss.
 
+Tick **Show VDU positions** in the panel to mark the graphics cursor, the previous graphics point (which the triangle
+`PLOT` codes use), the graphics origin and window, and the text cursor and window on the emulator's screen, with their
+values listed in the panel in the units `MOVE`, `VDU 24`, `VDU 28`, `VDU 29` and `VDU 31` take (the text cursor as
+`VDU 31`, `TAB` and `POS` take it, from the text window's corner; the text window as `VDU 28` does, from the screen's).
+It answers "why did my triangle go there?", works on the Model B and the Master, running or paused, and is off at
+first.
+
 Switch Debug on before running the program (the run button runs it again): it can't know what happened before it was
 on. While Debug is off it costs nothing.
 
@@ -63,7 +70,7 @@ on. While Debug is off it costs nothing.
 
 ![A program stopped with an error that BASIC printed in black, after VDU 5: the panel shows it, and the statement is marked in red](docs/images/debugger-hidden-error.png)
 
-Every status, and how Debug works it all out, is in [docs/debugger.md](docs/debugger.md).
+Every status, what each VDU mark means and how Debug works it all out is in [docs/debugger.md](docs/debugger.md).
 
 ### Save memory: copying bytes into a program
 

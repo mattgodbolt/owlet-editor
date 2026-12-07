@@ -124,6 +124,8 @@ export class Emulator {
         this.lastFrameTime = 0;
         // Called after each animation frame's run, while something watches the machine.
         this.onFrame = null;
+        // Called with the video chip and the part of its framebuffer shown, as each of this machine's paints is taken.
+        this.onPaint = null;
         // Called when a program is about to start on a machine that has just booted, or has been given a saved state.
         this.onProgramStart = null;
         this.onAnimFrame = _.bind(this.frameFunc, this);
@@ -401,26 +403,34 @@ export class Emulator {
         }
         this.picture.take(video, miny, maxy, paintedTo);
         this.painted = {video, minx, miny, maxx, maxy};
+        if (video === this.cpu?.video) this.onPaint?.(video, this.shownArea);
         this.present();
     }
 
-    present() {
+    /** The part of the video chip's framebuffer the screen shows, edge to edge, as of the latest paint. */
+    get shownArea() {
+        if (!this.painted) return null;
         const {video, minx, miny, maxx, maxy} = this.painted;
         const teletextAdjustX = video.teletextMode ? 15 : 0;
-        this.canvas.paint(
-            minx + this.leftMargin + teletextAdjustX,
-            miny + this.topMargin,
-            maxx - this.rightMargin + teletextAdjustX,
-            maxy - this.bottomMargin,
-            {
-                fields: 1,
-                lineBaseEven: video.lineBaseEven,
-                lineBaseOdd: video.lineBaseOdd,
-                phaseBaseEven: video.phaseBaseEven,
-                phaseBaseOdd: video.phaseBaseOdd,
-                lineGrid: video.lineGrid,
-            },
-        );
+        return {
+            left: minx + this.leftMargin + teletextAdjustX,
+            top: miny + this.topMargin,
+            right: maxx - this.rightMargin + teletextAdjustX,
+            bottom: maxy - this.bottomMargin,
+        };
+    }
+
+    present() {
+        const {video} = this.painted;
+        const {left, top, right, bottom} = this.shownArea;
+        this.canvas.paint(left, top, right, bottom, {
+            fields: 1,
+            lineBaseEven: video.lineBaseEven,
+            lineBaseOdd: video.lineBaseOdd,
+            phaseBaseEven: video.phaseBaseEven,
+            phaseBaseOdd: video.phaseBaseOdd,
+            lineGrid: video.lineGrid,
+        });
     }
 
     keyDown(event) {
