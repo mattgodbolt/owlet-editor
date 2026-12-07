@@ -18,31 +18,6 @@ const PixelsDown = 256;
 const DisplayedWidth = 640;
 const PixelRowsPerGraphicsScreen = 512;
 const PixelRowsPerTextScreen = 500;
-// jsbeeb draws teletext three 1MHz characters after where the 6845's timing puts it.
-const TeletextDelayPixels = 48;
-const PixelsPerCharacter = {fast: 8, slow: 16};
-// The 6845's registers, as jsbeeb's video keeps them in `regs`.
-const Crtc = {
-    HorizontalTotal: 0,
-    HorizontalDisplayed: 1,
-    HorizontalSyncPosition: 2,
-    SyncWidths: 3,
-    VerticalTotal: 4,
-    VerticalAdjust: 5,
-    VerticalDisplayed: 6,
-    VerticalSyncPosition: 7,
-    InterlaceMode: 8,
-    ScanLinesPerRow: 9,
-};
-const HorizontalSyncWidthMask = 0x0f;
-const VerticalAdjustMask = 0x1f;
-const InterlaceMask = 3;
-const InterlaceSyncAndVideo = 3;
-// jsbeeb's beam is this many pixels short of the middle of the horizontal sync, and four more if its width is odd.
-const BeamLagPixels = 8;
-const OddSyncPixels = 4;
-// jsbeeb's framebuffer has two rows for each scan line.
-const FramebufferRowsPerScanLine = 2;
 const MarkerLineWidth = 1.5;
 const OutlineWidthRatio = 3;
 const WindowDash = [6, 3];
@@ -109,37 +84,6 @@ export function readVduState(peek) {
         origin: {x: originX, y: originY},
         textCursor: {x: peek(TextCursor), y: peek(TextCursor + 1)},
         printAtGraphicsCursor: !!(peek(VduStatus) & VduStatusPrintAtGraphicsCursor),
-    };
-}
-
-/**
- * Where the 6845's displayed area lands in jsbeeb's framebuffer, worked out from its registers the way jsbeeb's video
- * moves the beam: across from the middle of the horizontal sync, down from the start of the vertical sync.
- */
-export function displayedArea(video) {
-    const regs = video.regs;
-    const pixelsPerCharacter = video.halfClock ? PixelsPerCharacter.slow : PixelsPerCharacter.fast;
-    const hsyncWidth = regs[Crtc.SyncWidths] & HorizontalSyncWidthMask;
-    const halfHsyncWidth = hsyncWidth >> 1;
-    let x =
-        (regs[Crtc.HorizontalTotal] + 1 - regs[Crtc.HorizontalSyncPosition] - halfHsyncWidth) *
-            pixelsPerCharacter -
-        BeamLagPixels;
-    if (hsyncWidth & 1) x -= OddSyncPixels;
-    if (video.teletextMode) x += TeletextDelayPixels;
-    const interlacedVideo = (regs[Crtc.InterlaceMode] & InterlaceMask) === InterlaceSyncAndVideo;
-    const scanLinesPerRow = regs[Crtc.ScanLinesPerRow];
-    const linesPerRow = interlacedVideo ? (scanLinesPerRow >> 1) + 1 : scanLinesPerRow + 1;
-    const rowsBeforePicture = regs[Crtc.VerticalTotal] + 1 - regs[Crtc.VerticalSyncPosition];
-    const y =
-        FramebufferRowsPerScanLine *
-        (rowsBeforePicture * linesPerRow + (regs[Crtc.VerticalAdjust] & VerticalAdjustMask));
-    return {
-        x,
-        y,
-        width: regs[Crtc.HorizontalDisplayed] * pixelsPerCharacter,
-        height: regs[Crtc.VerticalDisplayed] * linesPerRow * FramebufferRowsPerScanLine,
-        teletext: !!video.teletextMode,
     };
 }
 
@@ -342,7 +286,13 @@ export class VduOverlay {
 
     read(video, shown) {
         const peek = address => this.emulator.cpu.peekmemAsLanguage(address);
-        this.painted = {video, shown, state: readVduState(peek), area: displayedArea(video)};
+        const area = video.displayedArea();
+        this.painted = {
+            video,
+            shown,
+            state: readVduState(peek),
+            area: area && {...area, teletext: !!video.teletextMode},
+        };
     }
 
     /** Draws the marks again if the machine, the picture or the screen's place has changed; a cheap check otherwise. */
@@ -371,7 +321,7 @@ export class VduOverlay {
             width: rect.width,
             height: rect.height,
         };
-        if (!place.width || !place.height) return this.hide();
+        if (!area || !place.width || !place.height) return this.hide();
         const key = JSON.stringify([state, area, shown, place, ratio]);
         if (key === this.drawn) return;
         this.drawn = key;
