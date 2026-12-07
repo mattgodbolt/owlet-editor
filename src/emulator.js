@@ -103,8 +103,6 @@ export class Emulator {
             isAtom: false,
             hasMusic5000: false,
             noSeek: true,
-            onAudioState: () => {},
-            onNotice: () => {},
         });
         this.sound = new Sound(this.audio);
         // Armed now, before the browser can start the audio of its own accord, which a link that asked for sound
