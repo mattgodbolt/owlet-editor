@@ -86,7 +86,6 @@ export class Emulator {
         this.rightMargin = 130;
         this.topMargin = 45;
         this.bottomMargin = 30;
-        this.loopEnabled = true;
         this.loopStart = 60680000;
         this.loopLength = 6000000 + 320000;
         this.state = null;
