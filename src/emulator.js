@@ -44,7 +44,9 @@ class MachineAudio {
     }
 
     get failure() {
-        return this.audio.noWorklet ? "No audio worklet API" : (this.audio.reason ?? this.fault);
+        return this.audio.state === AudioState.noWorklet
+            ? "No audio worklet API"
+            : (this.audio.reason ?? this.fault);
     }
 
     tryResume() {
@@ -199,6 +201,8 @@ export class Emulator {
                     keyLayout: KeyLayout.natural,
                     keymap: this.model.isMaster ? [] : KeypadEnterAsReturn,
                     gamepads: () => [],
+                    // Alt and a number types a character on some keyboards (# on a UK Mac), and is no shortcut here.
+                    keepShortcuts: ".screen",
                 },
                 display: {crop: Crop},
                 sound: {discNoise: false},
@@ -394,6 +398,7 @@ export class Emulator {
         if (at.beeb === this.beamPaintedAt?.beeb && at.cycles === this.beamPaintedAt.cycles) return;
         this.beamPaintedAt = at;
         beeb.video.paintToBeam();
+        if (this.painted?.beeb === beeb) this.onPaint?.(this.painted);
     }
 
     frame(beeb, {minx, miny, maxx, maxy, displayed}) {

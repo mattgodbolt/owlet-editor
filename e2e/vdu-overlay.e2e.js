@@ -325,6 +325,27 @@ for (const {name, state, mode} of Machines) {
             expect(problems).toEqual([]);
         });
 
+        test("follows a paused machine whose picture is shown down to the beam", async ({
+            page,
+            baseURL,
+        }) => {
+            const program = [`MODE ${mode}`, "REPEAT MOVE RND(1279),RND(1023):UNTIL FALSE"];
+            await open(page, baseURL, program.join("\n"), state);
+            await showOverlay(page);
+            await page.getByRole("button", {name: "Show beam"}).click();
+            await expect
+                .poll(async () => (await legendItems(page)).join())
+                .toMatch(/Graphics cursor \d/);
+            await page.locator("#play-pause").click();
+            await settle(page);
+            const shown = await legendItems(page);
+            // Ticking the box again reads the machine afresh.
+            await vduToggle(page).uncheck();
+            await vduToggle(page).check();
+            await settle(page);
+            expect(await legendItems(page)).toEqual(shown);
+        });
+
         test("is remembered, and goes when it or Debug is switched off", async ({
             page,
             baseURL,
