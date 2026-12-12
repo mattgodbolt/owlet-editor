@@ -414,8 +414,7 @@ const areaOf = video => video.displayedArea();
 
 /** What the overlay would mark, from the machine as it is. */
 function marked(machine) {
-    const cpu = machine;
-    const state = readVduState(cpu.memory.peek);
+    const state = readVduState(machine.memory.peek);
     const area = areaOf(machine._video);
     expect(crtcMatchesMode(state, area)).toBe(true);
     return {state, area, geometry: vduGeometry(state, area)};
@@ -546,8 +545,7 @@ describe("the marks against the emulator's picture", () => {
             expect(geometry.graphicsCursor.x).toBeGreaterThan(area.x);
 
             await run(machine, ["MODE 1", "VDU 23,0,1,20;0;0;0;"]);
-            const cpu = machine;
-            const state = readVduState(cpu.memory.peek);
+            const state = readVduState(machine.memory.peek);
             expect(crtcMatchesMode(state, areaOf(machine._video))).toBe(false);
         },
         MachineTestTimeout,

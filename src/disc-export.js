@@ -71,8 +71,8 @@ function bitmapAddress(subtract, offset) {
 }
 
 /**
- * The load and exec addresses BASIC's `SAVE` gives a program on `machine`'s machine: PAGE as the running BASIC has it, with
- * the top word set for the I/O processor, and the BASIC ROM's entry (BASIC II on the Model B, BASIC IV on the Master).
+ * The load and exec addresses BASIC's `SAVE` gives a program on `machine`: PAGE as the running BASIC has it, with the
+ * top word set for the I/O processor, and the BASIC ROM's entry (BASIC II on the Model B, BASIC IV on the Master).
  */
 export function basicSaveAddresses(machine) {
     const page = machine.memory.peek(BasicPageHighByte) << 8;

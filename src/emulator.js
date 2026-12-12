@@ -1,4 +1,4 @@
-import {createAudio, createBeeb, findModel, KeyLayout} from "jsbeeb/web";
+import {AudioState, createAudio, createBeeb, findModel, KeyLayout} from "jsbeeb/web";
 import {installBasic} from "jsbeeb/basic";
 import {keyCodes} from "jsbeeb/keymap";
 import ResizeObserver from "resize-observer-polyfill";
@@ -30,6 +30,9 @@ class MachineAudio {
         this.ready = Promise.resolve();
         this.muted = true;
         this.beeb = null;
+        this.fault = null;
+        // Called when the machine's own sound could not be set up, which is known only after it is playing.
+        this.onFault = null;
     }
 
     get audioContext() {
@@ -37,11 +40,11 @@ class MachineAudio {
     }
 
     get noAudio() {
-        return !this.audio.context;
+        return !this.audio.context || this.fault !== null;
     }
 
     get failure() {
-        return this.audio.noWorklet ? "No audio worklet API" : (this.audio.reason ?? null);
+        return this.audio.noWorklet ? "No audio worklet API" : (this.audio.reason ?? this.fault);
     }
 
     tryResume() {
@@ -50,7 +53,13 @@ class MachineAudio {
 
     play(beeb) {
         this.beeb = beeb;
+        this.fault = null;
         beeb.sound.muted = this.muted;
+        beeb.addEventListener("audiostate", ({state, reason}) => {
+            if (state !== AudioState.failed || beeb !== this.beeb) return;
+            this.fault = `The audio system could not be started (${reason})`;
+            this.onFault?.();
+        });
     }
 
     setMuted(muted) {
@@ -102,6 +111,7 @@ export class Emulator {
     constructor(root) {
         this.root = root;
         const screen = this.root.find(".screen");
+        this.screen = screen[0];
         // The latest whole frame's machine, the part of it the screen shows, and where the displayed area is in it.
         this.painted = null;
         this.beamShown = false;
@@ -123,6 +133,7 @@ export class Emulator {
         this.audio = createAudio();
         this.machineAudio = new MachineAudio(this.audio);
         this.sound = new Sound(this.machineAudio);
+        this.machineAudio.onFault = () => this.sound.audioFailed();
         // Armed now, before the browser can start the audio of its own accord, which a link that asked for sound
         // wants and anything else does not.
         if (soundRequested(window.location.search)) this.sound.arm();
@@ -137,7 +148,7 @@ export class Emulator {
         // Ahead of the machine, which listens on the screen itself.
         screen.parent()[0].addEventListener("keydown", event => this.keyDown(event), true);
         setInterval(this.timer.bind(this), 1000);
-        // Called after each animation frame's run, while something watches the machine.
+        // Called on each animation frame, while something watches the machine.
         this.onFrame = null;
         // Called as each of this machine's frames is painted, with `painted`.
         this.onPaint = null;
@@ -177,7 +188,7 @@ export class Emulator {
         const machine = Machines[this.machine];
         try {
             const beeb = await createBeeb({
-                canvas: this.root.find(".screen")[0],
+                canvas: this.screen,
                 model: this.machine,
                 start: false,
                 // Where the build copies jsbeeb's ROMs and sounds to.
@@ -187,8 +198,9 @@ export class Emulator {
                 input: {
                     keyLayout: KeyLayout.natural,
                     keymap: this.model.isMaster ? [] : KeypadEnterAsReturn,
+                    gamepads: () => [],
                 },
-                display: {crop: Crop, replaceCanvas: true},
+                display: {crop: Crop},
                 sound: {discNoise: false},
             });
             this.beeb?.destroy();
@@ -206,11 +218,6 @@ export class Emulator {
         } finally {
             this.rebuilding = false;
         }
-    }
-
-    /** The element the machine draws on, which jsbeeb replaces where it falls back from WebGL to 2D. */
-    get screen() {
-        return this.root.find(".screen")[0];
     }
 
     get cyclesPerSecond() {
@@ -305,7 +312,7 @@ export class Emulator {
         if (beeb !== this.beeb) return;
         this.onProgramStart?.();
         installBasic(tokenised, {
-            readByte: address => beeb.memory.peek(address),
+            readByte: beeb.memory.peek,
             writeByte: (address, value) => beeb.memory.write(address, [value]),
         });
         this.writeToKeyboardBuffer("RUN\r");

@@ -1,6 +1,5 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
-
 import {MachineSession} from "jsbeeb/machine-session";
 import {installBasic} from "jsbeeb/basic";
 import {
@@ -61,36 +60,38 @@ async function ran(machine, lines) {
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
     const tokenisers = await createTokenisers();
-    const cpu = testMachine;
-    installBasic(tokeniserFor(tokenisers, cpu.model).tokenise(lines.join("\n")), {
+    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(lines.join("\n")), {
         readByte: address => testMachine.memory.peek(address),
         writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
     await testMachine.type("RUN");
     await testMachine.runFor(RunCycles);
-    const peek = cpu.memory.peek;
-    return {testMachine, cpu, context: {names: basicNames(peek), peek}};
+    const peek = testMachine.memory.peek;
+    return {testMachine, context: {names: basicNames(peek), peek}};
 }
 
-const int32At = (cpu, address) =>
-    [0, 1, 2, 3].reduce((value, i) => value | (cpu.memory.peek(address + i) << (8 * i)), 0);
+const int32At = (testMachine, address) =>
+    [0, 1, 2, 3].reduce((value, i) => value | (testMachine.memory.peek(address + i) << (8 * i)), 0);
 
 describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
     it("works out each expression as BASIC does, from the program's variables", async () => {
-        const {cpu, context} = await ran(machine, Program);
+        const {testMachine, context} = await ran(machine, Program);
         const results = context.names("R%");
         for (const [i, text] of Expressions.entries())
-            expect([text, evaluate(text, context)]).toEqual([text, int32At(cpu, results + 4 * i)]);
+            expect([text, evaluate(text, context)]).toEqual([
+                text,
+                int32At(testMachine, results + 4 * i),
+            ]);
     });
 
     it("reads what the program assembled, as `to` an end or as a length, and gives it as text", async () => {
-        const {testMachine, cpu, context} = await ran(machine, Program);
+        const {testMachine, context} = await ran(machine, Program);
         const byEnd = resolveRange({first: "D%", second: "P%-1", byLength: false}, context);
         const byLength = resolveRange({first: "D%", second: "P%-D%", byLength: true}, context);
         expect(byLength).toEqual(byEnd);
-        const bytes = [...readRange(cpu, ProgramView, byEnd)];
+        const bytes = [...readRange(testMachine, ProgramView, byEnd)];
         expect(bytes).toEqual(Assembled);
-        expect(bytes).toEqual(bytes.map((_, i) => testMachine.memory.peek(byEnd.start + i)));
+        expect(bytes).toEqual(bytes.map((_, i) => testMachine.memory.read(byEnd.start + i)[0]));
         expect(clipboardText(bytes)).toBe("©Ċ¢č`Owlč");
     });
 
@@ -123,11 +124,11 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
     });
 
     it("reads up to &FFFF and refuses a range that runs past it or starts outside memory", async () => {
-        const {testMachine, cpu, context} = await ran(machine, ["END"]);
+        const {testMachine, context} = await ran(machine, ["END"]);
         const top = resolveRange({first: "&FFF0", second: "&10", byLength: true}, context);
         expect(top).toEqual({start: 0xfff0, end: 0xffff});
-        expect([...readRange(cpu, ProgramView, top)]).toEqual(
-            Array.from({length: 16}, (_, i) => testMachine.memory.peek(0xfff0 + i)),
+        expect([...readRange(testMachine, ProgramView, top)]).toEqual(
+            Array.from({length: 16}, (_, i) => testMachine.memory.read(0xfff0 + i)[0]),
         );
         expect(resolveRange({first: "&FFFF", second: "&FFFF", byLength: false}, context)).toEqual({
             start: 0xffff,
@@ -153,17 +154,18 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
     });
 
     it("offers each sideways bank with something in it, read at &8000 to &BFFF", async () => {
-        const {testMachine, cpu} = await ran(machine, ["END"]);
-        const sidewaysRam = () => memoryViews(cpu).filter(({label}) => /sideways RAM/.test(label));
+        const {testMachine} = await ran(machine, ["END"]);
+        const sidewaysRam = () =>
+            memoryViews(testMachine).filter(({label}) => /sideways RAM/.test(label));
         expect(sidewaysRam()).toEqual([]);
         testMachine.memory.write(0x8000, Uint8Array.of(1, 2, 3), {bank: 4});
         expect(sidewaysRam().map(({label}) => label)).toEqual([
             "Bank 4 (sideways RAM), &8000 to &BFFF",
         ]);
-        const views = memoryViews(cpu);
+        const views = memoryViews(testMachine);
         expect(views[0].view).toBe(ProgramView);
         const title = view =>
-            String.fromCharCode(...readRange(cpu, view, {start: 0x8009, end: 0x800d}));
+            String.fromCharCode(...readRange(testMachine, view, {start: 0x8009, end: 0x800d}));
         const basic = views.find(({label}) => / \(BASIC/.test(label));
         expect(title(basic.view)).toBe("BASIC");
         // BASIC is the language, so it is the bank paged in; another bank's ROM is not.
@@ -171,8 +173,8 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         const other = views.find(({view, label}) => /^Bank/.test(label) && view !== basic.view);
         expect(title(other.view)).not.toBe("BASIC");
         // Outside the banks' addresses a bank's view reads as the program does.
-        expect(readRange(cpu, other.view, {start: 0x0070, end: 0x0070})[0]).toBe(
-            cpu.memory.peek(0x0070),
+        expect(readRange(testMachine, other.view, {start: 0x0070, end: 0x0070})[0]).toBe(
+            testMachine.memory.peek(0x0070),
         );
         const masterViews = [AndyView, MainView, ShadowView].filter(view =>
             views.some(offered => offered.view === view),
@@ -192,21 +194,21 @@ describe("Shadow RAM on the Master", () => {
     const screen = {start: 0x7c00, end: 0x7c01};
 
     it("reads main RAM as the program does, and the screen from shadow RAM", async () => {
-        const {cpu} = await ran("Master", ShadowProgram);
-        expect([...readRange(cpu, ProgramView, screen)]).toEqual([0x11, 0x22]);
-        expect([...readRange(cpu, MainView, screen)]).toEqual([0x11, 0x22]);
-        expect(String.fromCharCode(...readRange(cpu, ShadowView, screen))).toBe("HI");
-        const bank = memoryViews(cpu).find(({label}) => /^Bank/.test(label)).view;
-        expect([...readRange(cpu, bank, screen)]).toEqual([0x11, 0x22]);
+        const {testMachine} = await ran("Master", ShadowProgram);
+        expect([...readRange(testMachine, ProgramView, screen)]).toEqual([0x11, 0x22]);
+        expect([...readRange(testMachine, MainView, screen)]).toEqual([0x11, 0x22]);
+        expect(String.fromCharCode(...readRange(testMachine, ShadowView, screen))).toBe("HI");
+        const bank = memoryViews(testMachine).find(({label}) => /^Bank/.test(label)).view;
+        expect([...readRange(testMachine, bank, screen)]).toEqual([0x11, 0x22]);
     });
 
     it("reads as the program does even when a frame ends in the OS's VDU driver, which sees shadow RAM", async () => {
-        const {testMachine, cpu} = await ran("Master", ShadowProgram);
+        const {testMachine} = await ran("Master", ShadowProgram);
         // The CPU reads &3000 to &7FFF as the code it last ran sees it, which in the VDU driver is the screen.
-        const seesScreen = () => cpu.processor.peekmem(0x7000) !== 0x5a;
+        const seesScreen = () => testMachine.processor.peekmem(0x7000) !== 0x5a;
         for (let tries = 0; tries < 10000 && !seesScreen(); ++tries) await testMachine.runFor(7);
         expect(seesScreen()).toBe(true);
-        expect(readRange(cpu, ProgramView, {start: 0x7000, end: 0x7000})[0]).toBe(0x5a);
+        expect(readRange(testMachine, ProgramView, {start: 0x7000, end: 0x7000})[0]).toBe(0x5a);
     });
 });
 
@@ -252,9 +254,9 @@ describe("Warning that the screen is in shadow RAM", () => {
     ])(
         "is given on the Master only over the memory of %s",
         async (mode, cases) => {
-            const cpu = await shown("Master", mode.slice(5));
+            const testMachine = await shown("Master", mode.slice(5));
             for (const [start, end, expected] of cases)
-                expect([start, end, screenIsShadow(cpu, {start, end})]).toEqual([
+                expect([start, end, screenIsShadow(testMachine, {start, end})]).toEqual([
                     start,
                     end,
                     expected,
@@ -271,8 +273,8 @@ describe("Warning that the screen is in shadow RAM", () => {
     ])(
         "is never given on the %s in MODE %i, which is not shadow RAM",
         async (machine, mode) => {
-            const cpu = await shown(machine, mode);
-            expect(screenIsShadow(cpu, {start: 0x3000, end: 0x7fff})).toBe(false);
+            const testMachine = await shown(machine, mode);
+            expect(screenIsShadow(testMachine, {start: 0x3000, end: 0x7fff})).toBe(false);
         },
         60000,
     );

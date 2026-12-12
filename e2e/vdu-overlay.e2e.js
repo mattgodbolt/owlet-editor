@@ -435,6 +435,22 @@ test.describe("changing the machine", () => {
 });
 
 test.describe("MODE 7", () => {
+    test("is shown as far across the screen as the other modes", async ({page, baseURL}) => {
+        const leftMargin = () =>
+            page.evaluate(() => {
+                const {shown, area} = window.theEmulator.painted;
+                return area && [area.teletext, area.x - shown.left];
+            });
+        await open(page, baseURL, "MODE 1\nREPEAT UNTIL FALSE", {});
+        await expect.poll(async () => (await leftMargin())?.[0]).toBe(false);
+        const [, margin] = await leftMargin();
+        await page.goto("about:blank");
+        await page.goto(link("MODE 7\nREPEAT UNTIL FALSE", {}));
+        await page.waitForFunction(() => window.theEmulator?.beeb?.running);
+        await settle(page);
+        expect(await leftMargin()).toEqual([true, margin]);
+    });
+
     test("marks only the text window and cursor, in character cells", async ({page, baseURL}) => {
         const problems = await open(page, baseURL, TeletextProgram, {});
         await showOverlay(page);

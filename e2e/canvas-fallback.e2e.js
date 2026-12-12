@@ -1,6 +1,6 @@
 import {expect, test} from "@playwright/test";
 
-// With no WebGL, jsbeeb's 2D canvas draws on a copy of the element that it puts in the page.
+// With no WebGL, jsbeeb draws on the page's canvas in 2D.
 test.use({launchOptions: {args: ["--disable-gpu", "--disable-webgl", "--disable-3d-apis"]}});
 
 const litPixels = () => {
@@ -28,10 +28,6 @@ test("the picture shows on the page's own canvas when WebGL is not available", a
             ),
         )
         .toBe(true);
-    expect(
-        await page.evaluate(() => window.theEmulator.screen === document.querySelector(".screen")),
-    ).toBe(true);
     await expect.poll(() => page.evaluate(litPixels)).toBeGreaterThan(1000);
-    // The resizer sizes the element the page now holds, not the one that was replaced.
     expect(await page.evaluate(() => document.querySelector(".screen").style.width)).not.toBe("");
 });
