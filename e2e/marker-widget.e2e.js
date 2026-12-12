@@ -1,4 +1,5 @@
 import {expect, test} from "@playwright/test";
+import {installFakeClock} from "./fake-clock.js";
 
 const link = program => `/#${encodeURIComponent(JSON.stringify({v: 1, program}))}`;
 
@@ -11,21 +12,6 @@ const KeyGapMs = 40;
 const IdleMs = 2500;
 
 const SyntaxMarkerDelayMs = 500;
-
-// The fake clock replaces `performance` wholesale, which breaks Monaco's input latency sampling (it reads back the
-// measures it just made), so the real marks and measures are put back; they take no part in any delay.
-async function installFakeClock(page) {
-    await page.addInitScript(() => {
-        window.realPerformance = window.performance;
-    });
-    await page.clock.install();
-    await page.addInitScript(() => {
-        for (const method of ["mark", "measure", "getEntriesByName", "clearMarks", "clearMeasures"])
-            window.performance[method] = window.realPerformance[method].bind(
-                window.realPerformance,
-            );
-    });
-}
 
 const staleBox = page => page.locator(".marker-widget > .stale");
 

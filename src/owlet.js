@@ -15,6 +15,7 @@ import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
 import {expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
+import {owletText} from "./tokens";
 import {createTokenisers, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
 import "./owlet-editor.less";
@@ -58,6 +59,7 @@ import {describeBuild} from "./version";
 const TweetMaximum = 500;
 const StateVersion = 1;
 const SyntaxMarkerDelayMs = 500;
+const IdleRecheckMs = 3000;
 
 function defaultLineNumber(line) {
     return line * 10;
@@ -274,8 +276,20 @@ export class OwletEditor {
     // still being typed, so they come only after the typing stops. The old ones stay until then; Monaco moves them
     // along with the text.
     updateSyntaxMarkers() {
+        this.readAsWritten = false;
         clearTimeout(this.syntaxTimer);
         this.syntaxTimer = setTimeout(() => this.showSyntaxMarkers(), SyntaxMarkerDelayMs);
+        clearTimeout(this.idleTimer);
+        this.idleTimer = setTimeout(() => this.recheckWhenIdle(), IdleRecheckMs);
+    }
+
+    // After IdleRecheckMs without an edit the line is read as it stands, as if the cursor had left it, until the next edit.
+    recheckWhenIdle() {
+        this.readAsWritten = true;
+        this.typingEdited = false;
+        this.typingPoint = null;
+        setTypingPoint(this.editor.getModel(), null);
+        this.showSyntaxMarkers();
     }
 
     showSyntaxMarkers() {
@@ -283,22 +297,17 @@ export class OwletEditor {
         this.syntaxTimer = null;
         const model = this.editor.getModel();
         this.syntaxCursorLine = this.editor.getPosition().lineNumber;
+        const cursorLine = this.readAsWritten ? 0 : this.syntaxCursorLine;
         const text = model.getValue();
         const {lineNumber, column} = this.typingPoint ?? {};
-        const typingAt = lineNumber === this.syntaxCursorLine ? column : null;
+        const typingAt = lineNumber === cursorLine ? column : null;
         // The line the problem widget is open on keeps its marker, or the widget would be taken for one whose problem has gone.
         const shownLine = markerWidgetLine(this.editor);
-        const syntax = getSyntaxMarkers(
-            text,
-            this.dialect,
-            this.syntaxCursorLine,
-            typingAt,
-            shownLine,
-        );
+        const syntax = getSyntaxMarkers(text, this.dialect, cursorLine, typingAt, shownLine);
         const lineNumbers = getLineNumberMarkers(
             text,
             this.dialect,
-            shownLine === this.syntaxCursorLine ? 0 : this.syntaxCursorLine,
+            shownLine === cursorLine ? 0 : cursorLine,
         );
         monacoEditor.setModelMarkers(model, "syntax", withoutCodes(syntax));
         monacoEditor.setModelMarkers(model, "lineNumbers", lineNumbers);
@@ -377,12 +386,7 @@ export class OwletEditor {
 
     async setState(state) {
         // Turn invisible characters into equivalent visible ones.
-        const basic = state.program
-            // eslint-disable-next-line no-control-regex
-            .replace(/[\x00-\x09\x0b-\x1f\x7f-\u009f]/g, function (c) {
-                return String.fromCharCode(c.charCodeAt(0) | 0x100);
-            })
-            .replace(/[\u201c\u201d]/g, '"'); // BBCMicrobot normalises smartquotes like this.
+        const basic = owletText(state.program).replace(/[\u201c\u201d]/g, '"'); // BBCMicrobot normalises smartquotes like this.
         this.setProgram(basic);
         this.selectView("screen");
 

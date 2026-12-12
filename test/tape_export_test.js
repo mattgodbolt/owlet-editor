@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
 import {tapeImage, TapeFileName} from "../src/tape-export";
-import {booted, cpuOf, SavingMachines} from "./machine_helpers";
+import {booted, SavingMachines} from "./machine_helpers";
 
 const IoProcessor = 0xffff0000;
 const Hello = 'PRINT "OWLET OK"';
@@ -47,13 +47,12 @@ function firstBlock(uef) {
 // The tokenised program BASIC holds from PAGE to TOP, and the machine it is on.
 async function withProgram(machine, extraRoms) {
     const session = await booted(machine, extraRoms);
-    const cpu = cpuOf(session);
     await session.loadBasic(`10 ${Hello}`);
-    const page = cpu.memory.peek(BasicPageHighByte) << 8;
-    const top = cpu.memory.peek(BasicTopLow) | (cpu.memory.peek(BasicTopHigh) << 8);
+    const page = session.memory.peek(BasicPageHighByte) << 8;
+    const top = session.memory.peek(BasicTopLow) | (session.memory.peek(BasicTopHigh) << 8);
     const program = [];
-    for (let address = page; address < top; ++address) program.push(cpu.memory.peek(address));
-    return {session, program, image: Uint8Array.from(tapeImage(program, cpu))};
+    for (let address = page; address < top; ++address) program.push(session.memory.peek(address));
+    return {session, program, image: Uint8Array.from(tapeImage(program, session))};
 }
 
 // A fresh machine with `image` in its cassette recorder, the tape filing system selected and the command typed.
@@ -119,8 +118,7 @@ describe("The exported tape", () => {
                         `*LOAD ${TapeFileName}`,
                     );
                     expect(await afterRunning(session, TapeSearchCycles)).toContain("Loading");
-                    const cpu = cpuOf(session);
-                    expect(program.map((_, i) => cpu.memory.peek(page + i))).toEqual(program);
+                    expect(program.map((_, i) => session.memory.peek(page + i))).toEqual(program);
 
                     await session.type("OLD");
                     await session.type("RUN");
@@ -139,14 +137,13 @@ describe("The exported tape", () => {
                         `*RUN ${TapeFileName}`,
                     );
                     await afterRunning(session, TapeSearchCycles);
-                    const cpu = cpuOf(session);
                     // Entered at BASIC's entry, which starts with NEW (it marks the program's end at PAGE+1), over
                     // the program that was loaded where PAGE is
-                    expect(cpu.memory.peek(page + 1)).toBe(NewMarker);
+                    expect(session.memory.peek(page + 1)).toBe(NewMarker);
                     expect(
                         program
                             .slice(ProgramStartsAfterLine)
-                            .map((_, i) => cpu.memory.peek(page + ProgramStartsAfterLine + i)),
+                            .map((_, i) => session.memory.peek(page + ProgramStartsAfterLine + i)),
                     ).toEqual(program.slice(ProgramStartsAfterLine));
 
                     await session.type("PRINT 1+1");

@@ -48,8 +48,9 @@ text alone, apart from the statement being typed (below).
   does not end a statement, so it counts only in front of the condition of the innermost IF, the last one before the
   cursor, if it has no `THEN` yet (`IF X AND ` in front of `THEN 100`, or of `THEN100`, which BASIC reads as the same;
   `IF X THEN IF Y AND ` likewise); `A=1 ` in front of `THEN 5` is red, as nothing typed there can mend it. Once the
-  cursor leaves the line it is read as written, and red if it is still wrong. Suggested on #200; `ELSE` and `THEN`
-  added in the follow-up to #375.
+  cursor leaves the line it is read as written, and red if it is still wrong. It is read as written too once the line
+  has been left alone for three seconds (`IdleRecheckMs` in `src/owlet.js`), with the cursor still on it, until the next
+  edit. Suggested on #200; `ELSE` and `THEN` added in the follow-up to #375.
 - **Markers**: about half a second after the last edit (until then the old markers stay, moving with the text), a
   statement BASIC would stop at gets an error squiggle on its red text, and an unfinished line gets a warning squiggle
   where the statement stopped. A line that ends where BASIC wants more (`GOTO`, `XYZ=`, `FOR I=1 TO `, `ON 2 GOTO 10,`)
@@ -63,8 +64,8 @@ text alone, apart from the statement being typed (below).
   ROM's own error text (`Mistake`, `Syntax error`, `No TO`, `Missing ,`, `Missing "` and so on) where the recogniser
   knows it; the recorded rows in `test/rom/verdicts` are checked against it, and where the ROM's wording depends on
   context (a call's arguments) there is no text rather than a guess. Markers depend on the cursor more than the colours
-  do: the line the cursor is on is not marked as unfinished (it would blink with every key) until the cursor leaves it,
-  and the statement being typed is read as the colours read it. An assembler block that is never closed is one error on
+  do: the line the cursor is on is not marked as unfinished (it would blink with every key) until the cursor leaves it or the text has been
+  left alone for three seconds, and the statement being typed is read as the colours read it. An assembler block that is never closed is one error on
   its `[`, not one per later line (the later lines are coloured as before). F8 shows a marker in a box under the line,
   which closes when the program is replaced (New, an example, Decode or Shrink), and once the problem is fixed and the
   cursor has left its line. A box whose problem is fixed has its message struck through, and closes after two and a
@@ -86,7 +87,7 @@ text alone, apart from the statement being typed (below).
   bottom 16 bits (`TRACE 65536` is `TRACE 0`) and says `Too big` from 2147483648. `THEN` and `ELSE` say `Syntax error`
   above 32767. `LIST`, `DELETE`, `AUTO` and `RENUMBER` are not marked, and a `TRACE` is not marked as missing, as
   their numbers need not be lines. A reference on the line the cursor is on is not marked as missing until the cursor
-  leaves it.
+  leaves it, or the text has been left alone for three seconds.
 - **Line numbers follow the edits of a program without them**: the editor numbers such a program 10, 20, 30... and
   rewrites each `GOTO`, `GOSUB`, `THEN`, `ELSE` and `RESTORE` as lines are added and removed. A `TRACE` limit that is
   not a line keeps its place between the same two lines (the number just above the one below it). A reference to a

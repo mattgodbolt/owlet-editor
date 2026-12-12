@@ -476,8 +476,9 @@ export class Recogniser {
     }
 
     // Whether the text, a probe of the line with something added, has no error from the statement at `statementStart`
-    // up to the next colon or ELSE after `from`, other than one where the line ends too soon unless `complete` is set.
-    valid(candidate, statementStart, from, complete = false) {
+    // up to the next colon or ELSE after `from`, other than one where the line ends too soon unless `complete` is set,
+    // and other than one that is only stricter than the ROM if `allowStricter` is.
+    valid(candidate, statementStart, from, complete = false, allowStricter = false) {
         const probe = new Recogniser(candidate, this.startsInAssembler, this.dialect, true);
         probe.line();
         const stop =
@@ -487,9 +488,16 @@ export class Recogniser {
                     (token.kind === "punct" ? token.text === ":" : token.kw?.keyword === "ELSE"),
             )?.start ?? candidate.length;
         const inRange = start => start >= statementStart.start && start < stop;
+        const stricter = probe.problems.filter(p => allowStricter && p.stricter);
+        const onlyStricter = token =>
+            stricter.some(p => p.token.start <= token.start && token.end <= p.end);
         return (
-            probe.problems.every(p => (p.unfinished && !complete) || !inRange(p.token.start)) &&
-            !probe.tokens.some(token => token.invalid && inRange(token.start))
+            probe.problems.every(
+                p => (p.unfinished && !complete) || !inRange(p.token.start) || stricter.includes(p),
+            ) &&
+            !probe.tokens.some(
+                token => token.invalid && inRange(token.start) && !onlyStricter(token),
+            )
         );
     }
 

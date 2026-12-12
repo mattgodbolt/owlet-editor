@@ -1467,6 +1467,13 @@ describe("An operand that BASIC reads as the accumulator", () => {
             BasicIVDialect,
             "ignores the rest: this is DEC A, not DEC A+1",
         ],
+        [
+            "BASIC II",
+            "ROR A%",
+            "%",
+            ModelBDialect,
+            "this is ROR A, not ROR A%; if an address was meant, rename the variable to start with another letter",
+        ],
     ])(
         "%s should say what BASIC read of %s, with %j red",
         (name, statement, red, dialect, ...said) => {
