@@ -275,26 +275,28 @@ export class OwletEditor {
     // still being typed, so they come only after the typing stops. The old ones stay until then; Monaco moves them
     // along with the text.
     updateSyntaxMarkers() {
+        this.readAsWritten = false;
         clearTimeout(this.syntaxTimer);
         this.syntaxTimer = setTimeout(() => this.showSyntaxMarkers(), SyntaxMarkerDelayMs);
         clearTimeout(this.idleTimer);
         this.idleTimer = setTimeout(() => this.recheckWhenIdle(), IdleRecheckMs);
     }
 
-    // After IdleRecheckMs without an edit the line is read as it stands, as if the cursor had left it.
+    // After IdleRecheckMs without an edit the line is read as it stands, as if the cursor had left it, until the next edit.
     recheckWhenIdle() {
+        this.readAsWritten = true;
         this.typingEdited = false;
         this.typingPoint = null;
         setTypingPoint(this.editor.getModel(), null);
-        this.showSyntaxMarkers(true);
+        this.showSyntaxMarkers();
     }
 
-    showSyntaxMarkers(idle = false) {
+    showSyntaxMarkers() {
         clearTimeout(this.syntaxTimer);
         this.syntaxTimer = null;
         const model = this.editor.getModel();
         this.syntaxCursorLine = this.editor.getPosition().lineNumber;
-        const cursorLine = idle ? 0 : this.syntaxCursorLine;
+        const cursorLine = this.readAsWritten ? 0 : this.syntaxCursorLine;
         const text = model.getValue();
         const {lineNumber, column} = this.typingPoint ?? {};
         const typingAt = lineNumber === cursorLine ? column : null;
