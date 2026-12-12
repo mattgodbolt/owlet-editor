@@ -55,6 +55,8 @@ const ByHandler = "taken by the ON ERROR at line 20";
 const KeyProgram = ["10 G=GET", "20 INPUT X", "30 END"].join("\n");
 // Reads the keyboard many times a frame without waiting for it.
 const PollingProgram = "10 REPEAT:K=INKEY(0):UNTIL FALSE";
+// Fills a screen in paged mode (VDU 14), after which the MOS waits for Shift.
+const PagedProgram = "10 VDU14:FOR L=1 TO 50:PRINT L:NEXT";
 const VsyncProgram = ["10 REPEAT", "20 *FX19", "30 UNTIL FALSE"].join("\n");
 
 const Machines = [
@@ -658,6 +660,22 @@ for (const {name, state} of Machines) {
             await settle(page);
             await settle(page);
             expect((await recorded(page)).statuses).toEqual(["Running line 10"]);
+            expect(problems).toEqual([]);
+        });
+
+        test("a program that has filled a screen in paged mode says it waits for Shift, until Shift is pressed", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, PagedProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            await expect(status(page)).toHaveText("Waiting for Shift (paged mode) at line 10");
+            await page.locator("#screen").click();
+            await page.keyboard.down("Shift");
+            await expect(status(page)).not.toHaveText(/Waiting for Shift/);
+            await expect(status(page)).toHaveText("At BASIC's prompt");
+            await page.keyboard.up("Shift");
             expect(problems).toEqual([]);
         });
 

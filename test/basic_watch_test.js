@@ -1520,6 +1520,61 @@ describe("BasicWatch waits", () => {
             });
 
             it.each([
+                ["V.14:F.L=1TO50:P.L:N."],
+                ['MODE4:VDU19,1,2;0:P.TAB(14,10)"HELLO":F.L=1TO50:P.L:N.'],
+            ])("says %s waits for Shift once paged mode has filled a screen", async line => {
+                const {booted, watch} = await watching(machine, [line]);
+                const reads = (await framesRead(booted, watch, 80)).slice(30);
+                expect(new Set(reads.map(read => JSON.stringify(waitShown(read))))).toEqual(
+                    new Set([JSON.stringify({line: 10, kind: "paged mode", keyword: null})]),
+                );
+            });
+
+            it("says paged mode with room left on the screen is running, not waiting", async () => {
+                const {booted, watch} = await watching(machine, [
+                    "VDU14:PRINT 1",
+                    "REPEAT:A=INKEY(0):UNTIL FALSE",
+                ]);
+                const reads = (await framesRead(booted, watch, 50)).slice(5);
+                expect(reads.filter(({wait}) => wait)).toEqual([]);
+            });
+
+            it("says the program waits for Shift when the watch starts in the middle of the wait", async () => {
+                const booted = await bootedMachine(machine);
+                installBasic(
+                    tokeniserFor(booted.tokenisers, booted.cpu.model).tokenise(
+                        "VDU14:FOR L=1 TO 50:PRINT L:NEXT",
+                    ),
+                    {
+                        readByte: address => booted.testMachine.readbyte(address),
+                        writeByte: (address, value) => booted.testMachine.writebyte(address, value),
+                    },
+                );
+                await booted.testMachine.type("RUN");
+                await booted.testMachine.runFor(CyclesPerRun * 5);
+                const watch = new BasicWatch();
+                const reads = await framesRead(booted, watch, 10);
+                expect(reads[0].wait).toBeNull();
+                expect(reads.slice(2).map(({wait}) => wait?.kind)).toEqual(
+                    Array(8).fill("paged mode"),
+                );
+            });
+
+            it("stops saying the program waits for Shift once Shift is pressed", async () => {
+                const {booted, watch} = await watching(machine, ["V.14:F.L=1TO50:P.L:N."]);
+                expect((await framesRead(booted, watch, 40)).at(-1).wait).toMatchObject({
+                    kind: "paged mode",
+                });
+                booted.testMachine.keyDown("ShiftLeft");
+                await booted.testMachine.runFor(KeyHeldCycles);
+                const moved = (await framesRead(booted, watch, 3)).map(
+                    ({wait}) => wait?.kind ?? null,
+                );
+                booted.testMachine.keyUp("ShiftLeft");
+                expect(moved).toContain(null);
+            });
+
+            it.each([
                 {
                     name: "Escape",
                     stop: async testMachine => press(testMachine, "Escape"),
