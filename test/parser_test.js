@@ -198,6 +198,16 @@ const StricterThanRom = [
     "[OPT0:STAPAGE:]",
     "[OPT0:LDAPAGE]",
     "[OPT0:LDATOP.:]",
+    "[OPT0:LDAGETX:]",
+    "[OPT0:LDATOPX:]",
+    "[OPT0:LDATOP%:]",
+    "[OPT0:LDATOP%+1:]",
+    "[OPT0:LDAPAGE%:]",
+    "[OPT0:LDAEND:]",
+    "[OPT0:LDATOX:]",
+    "[OPT0:LDAPRINT:]",
+    "[OPT0:LDALEN%:]",
+    "[OPT0:LDATOP$:]",
     "[OPT0:CMPLOMEM:]",
     "[OPT0:LDAERL:]",
     "[OPT0:LDAHIMEM:]",
@@ -1193,6 +1203,15 @@ describe("Junk after a complete instruction", () => {
         ["[OPT0:.lab STAPAGE,X:]", "PAGE"],
         ["[OPT0:LDAPAGE]", "PAGE"],
         ["[OPT0:LDAPI:]", "PI"],
+        ["[OPT0:LDATOPX:]", "TOPX"],
+        ["[OPT0:LDATOP%:]", "TOP%"],
+        ["[OPT0:LDATOP$:]", "TOP$"],
+        ["[OPT0:STATOP1,X:]", "TOP1"],
+        ["[OPT0:LDAPAGE%:]", "PAGE%"],
+        ["[OPT0:LDAPAGE$:]", "PAGE$"],
+        ["[OPT0:LDAHIMEM%:]", "HIMEM%"],
+        ["[OPT0:LDAGETX:]", "GETX"],
+        ["[OPT0:LDALENX:]", "LENX"],
     ])("%s should mark %j as a keyword's name, with a space as the fix", (text, name) => {
         const problem = stricter(text).find(p => p.code === "space-after-mnemonic");
         assert.strictEqual(text.slice(problem.start, problem.end), name);
@@ -1207,15 +1226,30 @@ describe("Junk after a complete instruction", () => {
         "[OPT0:LDA#PAGE:]",
         "[OPT0:LDAP:]",
         "[OPT0:STAPAGEX:]",
-        "[OPT0:LDATOPX:]",
-        "[OPT0:LDATOP%:]",
-        "[OPT0:LDAPAGE%:]",
         "[OPT0:LDAHIMEMORY:]",
+        "[OPT0:LDAPAGE1:]",
+        "[OPT0:LDAPAGE_:]",
+        "[OPT0:LDAHIMEMX:]",
+        "[OPT0:LDATIMEX:]",
         "[OPT0:NOP:]",
     ])("%s should not be marked as a keyword straight after a mnemonic", text => {
-        assert.deepStrictEqual(
-            stricter(text).filter(p => p.code === "space-after-mnemonic"),
-            [],
+        assert.deepStrictEqual(stricter(text), []);
+    });
+    // A keyword that cannot start an operand (LDA PRINT is an error) is no variable name either, and a space would not
+    // mend it, so it is marked without the space as a fix.
+    it.each([
+        ["[OPT0:LDATOX:]", "TOX", "TO"],
+        ["[OPT0:LDAPRINT:]", "PRINT", "PRINT"],
+        ["[OPT0:LDAEND:]", "END", "END"],
+        ["[OPT0:LDALEN%:]", "LEN%", "LEN"],
+    ])("%s should mark %j as a name BASIC cannot read, with no fix", (text, name, keyword) => {
+        const [problem, ...others] = stricter(text);
+        assert.deepStrictEqual(others, []);
+        assert.strictEqual(text.slice(problem.start, problem.end), name);
+        assert.strictEqual(problem.code, undefined);
+        assert.match(
+            problem.message,
+            new RegExp(`^BASIC won't read ${keyword} as a keyword straight after `),
         );
     });
     it("should leave the block open after a ] that is ignored, so the next line is assembled", () => {

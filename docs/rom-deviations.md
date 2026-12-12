@@ -47,12 +47,17 @@ BASIC does, and shows as an error.
     were assembled by hand after a `DIM`, and read the array element (`06 2B` with the element 43). The oracle cannot test these marks (the
     statement is cut at the first junk and still runs) and lists them as STRICTER. How a program should write an
     address that starts with an `A` (parentheses, a leading `+`, a rename) is not decided (#422).
-  - **An operand that is a keyword spelled in full, straight after a mnemonic** (`STAPAGE`, `LDAGET`, `ASLTOP,X`). The
-    name is a variable, which no program can define (BASIC would tokenise its own definition as the keyword), so BASIC
-    uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT` is set (`[OPT0:STAPAGE:]` assembles
-    `8D E8 19`, `[OPT3:STAPAGE:]` stops). It is red, with the same fix, "Insert a space after STA", where a space would
-    read the keyword and leave the operand valid; a name such as `STAPAGEX` or `LDAP`, which a program can define, is
-    not. Suggested by Olly Betts on #278; the oracle lists these as STRICTER.
+  - **An operand that starts with a keyword spelled in full, straight after a mnemonic** (`STAPAGE`, `LDAGET`,
+    `ASLTOP,X`, `LDATOPX`, `LDAPAGE%`). The name is a variable, which no program can define (BASIC would tokenise its
+    own definition as the keyword), so BASIC uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT`
+    is set (`[OPT0:STAPAGE:]` assembles `8D E8 19`, `[OPT3:STAPAGE:]` stops, as do `[OPT3:LDATOPX:]` and
+    `[OPT3:LDAPAGE%:]`, on both ROMs). It is red where a space would read the keyword, with the fix "Insert a space
+    after" the mnemonic (`STA`, `LDA`), even where the rest is then ignored junk (`LDA TOPX` and `LDA PAGE%` are `LDA TOP` and `LDA PAGE`, and
+    red for the junk). A keyword that cannot start an operand at all (`LDAPRINT`, `LDATOX`, `LDALEN%`, `LDAEND`) is
+    red too, without the fix, as a space would not mend it. A name that is not read as a keyword, a conditional one
+    such as `PAGE` or `HIMEM` followed by a letter, digit, `_` or backtick (`STAPAGEX`, `LDAPAGE1`, `LDAHIMEMX`, with
+    the variable defined), or a name such as `LDAP`, which a program can define, is not red. Suggested by Olly Betts on
+    #278 and #433; the oracle lists these as STRICTER.
 - **A character in a mnemonic that is not a letter** (`LD89`, `ST89`, `CP8 5`, `SEC` spelt `3EC`). BASIC compares only
   the low five bits of each character, so it reads `8` as `X`, `9` as `Y`, `!` as `A` and so on: `LD89` is `LDX 9`, but
   is an easy typo for `LDA89`, `LDX89` or `LDY89`. The `LD` is red (in `LD89`, `ST!76`, `CP8 5`) rather than the
