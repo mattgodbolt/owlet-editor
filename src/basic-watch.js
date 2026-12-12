@@ -61,6 +61,15 @@ const DefaultPrintFormat = "&0000090A";
 // than the OS takes over an interrupt, which can come between them.
 const PointerWritingCycles = 32;
 const InterruptCycles = 4000;
+const VduStatus = 0xd0;
+const PagedModeBit = 0x04;
+const StackPage = 0x100;
+// Per OS (OS 1.20, MOS 3.20; US OS and MOS 0.10 unchecked): the return address of the JSR to the MOS's foreground Shift
+// poll, which stays on the stack for the whole wait however the PC moves between the poll and interrupts.
+const PagedWaitReturns = {
+    B: 0xcb10,
+    Master: 0xc8cb,
+};
 const ResidentFirstByte = 0x400;
 const ResidentLastByte = 0x46b;
 const ResidentBytes = 4;
@@ -350,6 +359,16 @@ class HandledErrors {
     }
 }
 
+/** The wait for Shift that paged mode (`VDU 14`) makes the MOS do after each screenful, or null. */
+function pagedWait(cpu) {
+    const peek = address => cpu.peekmemAsLanguage(address);
+    if (!(peek(VduStatus) & PagedModeBit)) return null;
+    const waiting = PagedWaitReturns[cpu.model.isMaster ? "Master" : "B"];
+    for (let at = cpu.s + 1; at < 0xff; ++at)
+        if (word(peek, StackPage + at) === waiting) return {kind: "paged mode", keyword: null};
+    return null;
+}
+
 export class BasicWatch {
     constructor() {
         this.language = null;
@@ -553,7 +572,7 @@ export class BasicWatch {
                 bytes: lineBytes(peek, line),
                 offset: reading - line.start - LineHeaderBytes,
             },
-            wait: line && this.waitFor(readWait(cpu, line, keywords), stalled),
+            wait: line && this.waitFor(pagedWait(cpu) ?? readWait(cpu, line, keywords), stalled),
             error: line ? null : this.errorAtPrompt(peek, page, keywords),
             handled: this.handledErrors(keywords),
             residents: writtenResidentIntegers(readResidentIntegers(peek), this.written),

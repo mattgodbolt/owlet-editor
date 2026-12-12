@@ -22,6 +22,7 @@ const WaitedFor = {
     vsync: "vsync",
     "filing system": "the filing system",
     sound: "room in the sound queue",
+    "paged mode": "Shift (paged mode)",
 };
 
 function element(tag, className, text) {

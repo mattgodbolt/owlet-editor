@@ -31,6 +31,9 @@ An abbreviation such as `P.` is marked as it is written. The panel says:
   alternates between this and running, about as often as it waits.
 - **Waiting for room in the sound queue at line N**: a `SOUND` whose channel already has its queue of notes waits for
   one to finish.
+- **Waiting for Shift (paged mode) at line N**: output is paged (`VDU 14`, until `VDU 15`) and a screenful has been
+  printed, so the MOS waits for Shift before it prints more. Pressing Shift takes it back to running. A paged
+  program that still has room on the screen is running.
 - **Waiting for the filing system at line N**: a `CHAIN`, `OPENIN`, `*CAT` or the like is waiting for the disc
   filing system. Owlet has no disc in the drive, so these wait for ever: Escape stops them on the Master 128,
   BREAK on either.
