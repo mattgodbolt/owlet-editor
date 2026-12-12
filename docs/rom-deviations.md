@@ -45,9 +45,9 @@ BASIC does, and shows as an error.
     Recorded on both ROMs in `asm-accumulator-422`, except `ASL AB(1)` on BASIC IV and `ASL a(1)` on BASIC II, which
     read an array the recorder does not define (the ROM stops with `Array`, which says nothing about syntax); those two
     were assembled by hand after a `DIM`, and read the array element (`06 2B` with the element 43). The oracle cannot test these marks (the
-    statement is cut at the first junk and still runs) and lists them as STRICTER. How a program should write an
-    address that starts with an `A` is not decided (#422): the hover advises renaming the variable to start with another
-    letter, which works on both BASICs, and does not suggest parentheses or a leading `+`.
+    statement is cut at the first junk and still runs) and lists them as STRICTER. The hover advises renaming
+    the variable to start with another letter, which works on both BASICs, and does not suggest parentheses or a leading
+    `+` (#422).
   - **An operand that starts with a keyword spelled in full, straight after a mnemonic** (`STAPAGE`, `LDAGET`,
     `ASLTOP,X`, `LDATOPX`, `LDAPAGE%`). The name is a variable, which no program can define (BASIC would tokenise its
     own definition as the keyword), so BASIC uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT`
