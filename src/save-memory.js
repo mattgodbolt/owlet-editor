@@ -1,6 +1,5 @@
 // The Save memory dialog: copies a range of the emulator's memory to the clipboard as text for a program line,
 // showing first the bytes and the text it would copy, with the bytes a program line cannot hold picked out.
-import {ShadowView} from "jsbeeb/src/paging";
 import {BasicWatch} from "./basic-watch";
 import {ExpressionError} from "./memory-expression";
 import {
@@ -13,6 +12,7 @@ import {
     readRange,
     resolveRange,
     screenIsShadow,
+    ShadowView,
 } from "./memory-range";
 
 const PreviewMostBytes = 4096;
@@ -87,7 +87,7 @@ export class SaveMemory {
 
     /** Pauses the emulator, so that what is shown is what is copied, until the dialog closes. */
     open() {
-        if (!this.emulator.cpu || this.isOpen) return;
+        if (!this.emulator.beeb || this.isOpen) return;
         this.modal.showModal();
         // The Cancel button's autofocus is where a touch screen stays, so its keyboard does not rise over the dialog.
         if (matchMedia(FinePointer).matches) this.first.focus();
@@ -111,15 +111,15 @@ export class SaveMemory {
     /** Offers the machine's views, keeping the one chosen where this machine has it. */
     listViews() {
         const chosen = this.view.value;
-        const views = memoryViews(this.emulator.cpu);
+        const views = memoryViews(this.emulator.beeb);
         this.view.replaceChildren(...views.map(({view, label}) => new Option(label, view)));
         this.view.value = views.some(({view}) => view === chosen) ? chosen : ProgramView;
     }
 
     refresh() {
-        const {cpu} = this.emulator;
-        const peek = address => cpu.peekmemAsLanguage(address);
-        const names = this.watch.currentLanguage(cpu).basic ? basicNames(peek) : noNames;
+        const {beeb} = this.emulator;
+        const {peek} = beeb.memory;
+        const names = this.watch.currentLanguage(beeb).basic ? basicNames(peek) : noNames;
         const given = {
             first: this.first.value,
             second: this.second.value,
@@ -134,7 +134,7 @@ export class SaveMemory {
         }
         this.copyButton.disabled = !this.range;
         this.shadowNote.hidden =
-            !this.range || this.view.value === ShadowView || !screenIsShadow(cpu, this.range);
+            !this.range || this.view.value === ShadowView || !screenIsShadow(beeb, this.range);
         if (!this.range) {
             this.problems.replaceChildren();
             this.bytes.replaceChildren();
@@ -143,7 +143,7 @@ export class SaveMemory {
         }
         const {start, end} = this.range;
         const shown = {start, end: Math.min(end, start + PreviewMostBytes - 1)};
-        const bytes = readRange(cpu, this.view.value, this.range);
+        const bytes = readRange(beeb, this.view.value, this.range);
         const problems = [];
         bytes.forEach((byte, i) => {
             if (breaksLine(byte)) problems.push(start + i);
@@ -215,7 +215,7 @@ export class SaveMemory {
 
     async copy() {
         if (!this.range) return;
-        const text = clipboardText(readRange(this.emulator.cpu, this.view.value, this.range));
+        const text = clipboardText(readRange(this.emulator.beeb, this.view.value, this.range));
         try {
             await toClipboard(text);
             this.close();

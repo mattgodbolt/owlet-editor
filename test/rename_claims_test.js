@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
-import {TestMachine} from "jsbeeb/src/test-machine";
-import {installBasic} from "jsbeeb/src/basic-loader";
+import {MachineSession} from "jsbeeb/machine-session";
+import {installBasic} from "jsbeeb/basic";
 import {createTokenisers, tokeniserFor} from "../src/tokeniser";
 import {Machines} from "../src/machines";
 import {blankDisc} from "./blank_disc";
@@ -12,31 +12,33 @@ const CyclesPerChunk = 500000;
 const MostChunks = 60;
 
 async function bootedMachine(machine) {
-    const testMachine = new TestMachine(machine);
+    const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    testMachine.startCapture();
     return {testMachine, tokenisers: await createTokenisers()};
 }
 
 // What the machine prints for a command, up to the prompt that follows it.
 async function command({testMachine}, text) {
-    testMachine.drainText();
+    testMachine.drainOutput();
     await testMachine.type(text);
     let shown = "";
     for (let chunk = 0; chunk < MostChunks && !/>$/.test(shown); ++chunk) {
         await testMachine.runFor(CyclesPerChunk);
-        shown += testMachine.drainText({raw: true});
+        shown += testMachine.drainOutput().screenText;
     }
-    return shown.replace(/\n+/g, "\n").replace(/^.*\n/, "").replace(/\n?>$/, "");
+    return shown
+        .replace(/\n+/g, "\n")
+        .replace(/^\n?.*\n/, "")
+        .replace(/\n?>$/, "");
 }
 
 async function program(booted, lines) {
     const {testMachine, tokenisers} = booted;
     await command(booted, "NEW");
-    installBasic(tokeniserFor(tokenisers, testMachine.processor.model).tokenise(lines.join("\n")), {
-        readByte: address => testMachine.readbyte(address),
-        writeByte: (address, value) => testMachine.writebyte(address, value),
+    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(lines.join("\n")), {
+        readByte: address => testMachine.memory.peek(address),
+        writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
     return command(booted, "RUN");
 }
@@ -202,7 +204,7 @@ describe.each(["B", "Master"])("On the %s", machine => {
                 forget,
             ).toMatch(/^\s*5\nNo such variable( at line 10)?$/);
         }
-        booted.testMachine.loadDiscData(blankDisc());
+        await booted.testMachine.media.loadDisc({name: "blank.ssd", bytes: blankDisc()});
         await program(booted, ['10 P.I%;" ";~@%;" ";Z%:P.i%']);
         await command(booted, 'SAVE "T"');
         await command(booted, "@%=&20A:Z%=9:i%=6");

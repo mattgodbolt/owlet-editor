@@ -1,9 +1,7 @@
 // @vitest-environment node
 // The Master's tokeniser runs its ROM, which jsbeeb loads from a file only where there is no window.
 import {describe, expect, it} from "vitest";
-import {findModel} from "jsbeeb/src/models";
-import {setNodeBasePath} from "jsbeeb/src/loader";
-import {RepoRoot} from "jsbeeb/src/test-machine";
+import {findModel} from "jsbeeb";
 import {programStatements, statementAt} from "../src/statement-map";
 import {dialectFor, ModelBDialect} from "../src/parser/dialect";
 import {createTokenisers, tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
@@ -106,7 +104,6 @@ describe("programStatements", () => {
     });
 
     it("tokenises each line as each machine's tokeniser does", async () => {
-        setNodeBasePath(RepoRoot);
         const tokenisers = await createTokenisers();
         const programs = [
             ...Examples.examples.filter(example => example.basic).map(example => example.basic),

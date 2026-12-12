@@ -171,13 +171,18 @@ const drawnPixels = page =>
  * the top left of the screen as the overlay is laid over it; null if there are none.
  */
 const pictureBox = (page, colour) =>
-    page.evaluate(colour => {
+    page.evaluate(async colour => {
         const emulator = window.theEmulator;
         const {left, top, right, bottom} = emulator.shownArea;
         const rect = document.getElementById("vdu-overlay").getBoundingClientRect();
         const toX = x => ((x - left) * rect.width) / (right - left);
         const toY = y => ((y - top) * rect.height) / (bottom - top);
-        const {fb32} = emulator.picture;
+        const bitmap = await createImageBitmap(await emulator.beeb.screenshot());
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        const fb32 = new Uint32Array(
+            context.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer,
+        );
         const box = {left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, count: 0};
         for (let i = 0; i < fb32.length; i++) {
             if (fb32[i] >>> 0 !== colour) continue;
@@ -218,7 +223,7 @@ function expectBoxNear(actual, expected) {
 /** The overlay as laid over the screen's canvas, to within a pixel. */
 const expectOverScreen = page =>
     page.evaluate(() => {
-        const screen = window.theEmulator.canvas.element.getBoundingClientRect();
+        const screen = window.theEmulator.screen.getBoundingClientRect();
         const overlay = document.getElementById("vdu-overlay").getBoundingClientRect();
         return ["left", "top", "width", "height"].map(edge =>
             Math.abs(screen[edge] - overlay[edge]),

@@ -5,8 +5,7 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {afterAll, describe, expect, it} from "vitest";
 import {toSsdOrDsd} from "jsbeeb/src/disc";
-import {discFor} from "jsbeeb/src/fdc";
-import {MainView, peekViewed, ShadowView} from "jsbeeb/src/paging";
+import {MainView, readRange, ShadowView} from "../src/memory-range";
 import {discImage, screenDump} from "../src/disc-export";
 import {blankDisc} from "./blank_disc";
 import {booted, cpuOf, SavingMachines} from "./machine_helpers";
@@ -52,12 +51,9 @@ async function ran(machine, lines) {
     return session;
 }
 
-function bytesIn(view, cpu, base, size) {
-    const bytes = [];
-    for (let address = base; address < base + size; ++address)
-        bytes.push(peekViewed(cpu, view, address));
-    return bytes;
-}
+const bytesIn = (view, machine, base, size) => [
+    ...readRange(machine, view, {start: base, end: base + size - 1}),
+];
 
 // The BASIC that moves the CRTC's start address halfway through the mode's screen, so that the picture is scrolled and
 // the screen memory it shows wraps at &8000 (teletext is a cell per byte and wraps within its 1K).
@@ -73,7 +69,7 @@ function scrollLines({mode, size}) {
 async function loadedScreen(machine, image, mode) {
     const session = await booted(machine);
     const cpu = cpuOf(session);
-    cpu.fdc.loadDisc(0, discFor("owletExport.ssd", image));
+    await cpu.media.loadDisc({name: "owletExport.ssd", bytes: Uint8Array.from(image)});
     await session.type(`MODE ${mode}:VDU23,1,0;0;0;0;:OSCLI"LOAD SCREEN":REPEAT UNTIL FALSE`);
     const {load, screen} = screenFile(image);
     const base = load & 0xffff;
@@ -198,7 +194,7 @@ describe("The exported disc's SCREEN file", () => {
                 async () => {
                     const cpu = cpuOf(await ran("Master", lines));
                     const hidden = shows === ShadowView ? MainView : ShadowView;
-                    expect(cpu.acccon & AccconX).toBe(
+                    expect(cpu.processor.acccon & AccconX).toBe(
                         lines.includes(PagesShadowForCpu) ? AccconX : 0,
                     );
                     const {base, bytes} = screenDump(cpu);
@@ -261,8 +257,8 @@ describe("The exported disc's PROGRAM file", () => {
     async function realSave({machine, extraRoms}) {
         const session = await booted(machine, extraRoms);
         const cpu = cpuOf(session);
-        const disc = discFor("real.ssd", blankDisc());
-        cpu.fdc.loadDisc(0, disc);
+        await cpu.media.loadDisc({name: "real.ssd", bytes: blankDisc()});
+        const {disc} = cpu.processor.fdc.drives[0];
         await session.loadBasic(`10 ${Hello}`);
         await session.type('SAVE "PROGRAM"');
         await session.runUntilPrompt();
@@ -283,7 +279,10 @@ describe("The exported disc's PROGRAM file", () => {
                 expect(boot.data).toEqual([...BootText].map(char => char.charCodeAt(0)));
 
                 const fresh = await booted(machine, extraRoms);
-                cpuOf(fresh).fdc.loadDisc(0, discFor("owletExport.ssd", image));
+                await cpuOf(fresh).media.loadDisc({
+                    name: "owletExport.ssd",
+                    bytes: Uint8Array.from(image),
+                });
                 await fresh.autoboot();
                 const {screenText} = await fresh.runUntilPrompt();
                 expect(screenText).toContain("OWLET OK");
@@ -307,7 +306,10 @@ describe("The exported disc's PROGRAM file", () => {
                 const fresh = await booted(machine, extraRoms, [
                     {bank: LanguageRomBank, rom: languageRom()},
                 ]);
-                cpuOf(fresh).fdc.loadDisc(0, discFor("owletExport.ssd", image));
+                await cpuOf(fresh).media.loadDisc({
+                    name: "owletExport.ssd",
+                    bytes: Uint8Array.from(image),
+                });
                 await fresh.type(`*FX142,${LanguageRomBank}`);
                 await fresh.runUntilPrompt();
                 // Not BASIC: its commands are not OS commands

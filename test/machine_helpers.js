@@ -23,4 +23,4 @@ export async function booted(machine, extraRoms = [], bankRoms = []) {
     return session;
 }
 
-export const cpuOf = session => session._machine.processor;
+export const cpuOf = session => session;

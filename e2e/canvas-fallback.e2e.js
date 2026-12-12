@@ -22,12 +22,14 @@ test("the picture shows on the page's own canvas when WebGL is not available", a
     await page.goto("/");
 
     await expect
-        .poll(() => page.evaluate(() => window.theEmulator?.canvas.renderer))
-        .toBe("canvas2d");
+        .poll(() =>
+            page.evaluate(
+                () => !!window.theEmulator?.beeb && !!window.theEmulator.screen.getContext("2d"),
+            ),
+        )
+        .toBe(true);
     expect(
-        await page.evaluate(
-            () => window.theEmulator.canvas.element === document.querySelector(".screen"),
-        ),
+        await page.evaluate(() => window.theEmulator.screen === document.querySelector(".screen")),
     ).toBe(true);
     await expect.poll(() => page.evaluate(litPixels)).toBeGreaterThan(1000);
     // The resizer sizes the element the page now holds, not the one that was replaced.

@@ -1,4 +1,3 @@
-import {peekViewed, screenView} from "jsbeeb/src/paging";
 import {AcornDFSdisc} from "./DFS";
 
 const ScreenEnd = 0x8000;
@@ -22,11 +21,11 @@ const BasicIVExec = 0x802b;
  * video's first byte is at the CRTC start address `start`.
  * @returns {{base: number, size: number, start: number, teletext: boolean}}
  */
-export function screenMemory(cpu) {
-    const {regs, screenSubtract} = cpu.video;
-    const start = (regs[13] | (regs[12] << 8)) & CrtcAddressMask;
+export function screenMemory(machine) {
+    const {crtc, wrap} = machine.video.state();
+    const start = (crtc[13] | (crtc[12] << 8)) & CrtcAddressMask;
     const teletext = (start & Ma13) !== 0;
-    const size = teletext ? TeletextSize : screenSubtract * CellSubtractUnit;
+    const size = teletext ? TeletextSize : wrap;
     return {base: ScreenEnd - size, size, start, teletext};
 }
 
@@ -39,23 +38,24 @@ export function screenMemory(cpu) {
  * shadow RAM, whatever the CPU pages.
  * @returns {{base: number, bytes: number[]}}
  */
-export function screenDump(cpu) {
-    const {screenSubtract} = cpu.video;
-    const {base, size, start, teletext} = screenMemory(cpu);
+export function screenDump(machine) {
+    const {wrap, shadow} = machine.video.state();
+    const {base, size, start, teletext} = screenMemory(machine);
     const bytes = [];
     for (let i = 0; i < size; ++i) {
         const address = teletext
-            ? teletextAddress(cpu, (start + i) & CrtcAddressMask)
-            : bitmapAddress(screenSubtract, start * BytesPerCell + i);
-        bytes.push(peekViewed(cpu, screenView(cpu, address), address));
+            ? teletextAddress(machine, (start + i) & CrtcAddressMask)
+            : bitmapAddress(wrap / CellSubtractUnit, start * BytesPerCell + i);
+        bytes.push(machine.memory.peek(address, {shadow}));
     }
     return {base, bytes};
 }
 
 // Where the video reads the cell `cell` of the CRTC's address (jsbeeb's Video.readVideoMem), the Model B's MA11
 // choosing &3C00 or &7C00 for teletext.
-function teletextAddress(cpu, cell) {
-    const page = cpu.model.isMaster || cell & TeletextPageBit ? TeletextBase : TeletextBaseBelow;
+function teletextAddress(machine, cell) {
+    const page =
+        machine.model.isMaster || cell & TeletextPageBit ? TeletextBase : TeletextBaseBelow;
     return page | (cell & TeletextCellMask);
 }
 
@@ -71,23 +71,23 @@ function bitmapAddress(subtract, offset) {
 }
 
 /**
- * The load and exec addresses BASIC's `SAVE` gives a program on `cpu`'s machine: PAGE as the running BASIC has it, with
+ * The load and exec addresses BASIC's `SAVE` gives a program on `machine`'s machine: PAGE as the running BASIC has it, with
  * the top word set for the I/O processor, and the BASIC ROM's entry (BASIC II on the Model B, BASIC IV on the Master).
  */
-export function basicSaveAddresses(cpu) {
-    const page = cpu.readmem(BasicPageHighByte) << 8;
+export function basicSaveAddresses(machine) {
+    const page = machine.memory.peek(BasicPageHighByte) << 8;
     return {
         load: IoProcessor + page,
-        exec: IoProcessor + (cpu.model.isMaster ? BasicIVExec : BasicIIExec),
+        exec: IoProcessor + (machine.model.isMaster ? BasicIVExec : BasicIIExec),
     };
 }
 
-/** The exported disc: the tokenised `program`, booted with SHIFT+BREAK, and the screen `cpu` shows. */
-export function discImage(program, cpu) {
+/** The exported disc: the tokenised `program`, booted with SHIFT+BREAK, and the screen `machine` shows. */
+export function discImage(program, machine) {
     const disc = new AcornDFSdisc();
-    const {base, bytes} = screenDump(cpu);
+    const {base, bytes} = screenDump(machine);
     disc.save("README", "Created by Owlet https://bbcmic.ro\r", 0x0000, 0x0000);
-    const {load, exec} = basicSaveAddresses(cpu);
+    const {load, exec} = basicSaveAddresses(machine);
     disc.save("PROGRAM", program, load, exec);
     disc.save("SCREEN", bytes, IoProcessor + base, 0x0000);
     disc.save("!BOOT", '*BASIC\rCHAIN"PROGRAM"\r', BootFileAddress, BootFileAddress);

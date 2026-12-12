@@ -1,4 +1,4 @@
-import * as master from "jsbeeb/src/basic-tokenise";
+import {createTokeniser} from "jsbeeb/basic";
 import {ModelBDialect} from "./parser/dialect";
 import {romBytes} from "./parser/lexer";
 import {tokeniseLines} from "./parser/highlight";
@@ -31,7 +31,7 @@ export function tokeniseBasicII(text) {
 
 /** Both machines' tokenisers, to choose between with `tokeniserFor`; only the Master's needs to load ROMs. */
 export async function createTokenisers() {
-    return {master: await master.create(), b: {tokenise: tokeniseBasicII}};
+    return {master: await createTokeniser(), b: {tokenise: tokeniseBasicII}};
 }
 
 /** The tokeniser of the BASIC that the model runs. */

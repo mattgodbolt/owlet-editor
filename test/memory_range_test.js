@@ -1,15 +1,16 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
-import {TestMachine} from "jsbeeb/src/test-machine";
+
 import {MachineSession} from "jsbeeb/machine-session";
-import {installBasic} from "jsbeeb/src/basic-loader";
-import {AndyView, MainView, ShadowView} from "jsbeeb/src/paging";
+import {installBasic} from "jsbeeb/basic";
 import {
+    AndyView,
+    MainView,
+    ProgramView,
+    ShadowView,
     basicNames,
     clipboardText,
     memoryViews,
-    peekView,
-    ProgramView,
     readRange,
     resolveRange,
     screenIsShadow,
@@ -54,23 +55,23 @@ const Program = [
 
 /** A machine that has booted and run `lines` as Owlet runs a program. */
 async function ran(machine, lines) {
-    const testMachine = new TestMachine(machine);
+    const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
     const tokenisers = await createTokenisers();
-    const cpu = testMachine.processor;
+    const cpu = testMachine;
     installBasic(tokeniserFor(tokenisers, cpu.model).tokenise(lines.join("\n")), {
-        readByte: address => testMachine.readbyte(address),
-        writeByte: (address, value) => testMachine.writebyte(address, value),
+        readByte: address => testMachine.memory.peek(address),
+        writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
     await testMachine.type("RUN");
     await testMachine.runFor(RunCycles);
-    const peek = address => cpu.peekmemAsLanguage(address);
+    const peek = cpu.memory.peek;
     return {testMachine, cpu, context: {names: basicNames(peek), peek}};
 }
 
 const int32At = (cpu, address) =>
-    [0, 1, 2, 3].reduce((value, i) => value | (cpu.peekmemAsLanguage(address + i) << (8 * i)), 0);
+    [0, 1, 2, 3].reduce((value, i) => value | (cpu.memory.peek(address + i) << (8 * i)), 0);
 
 describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
     it("works out each expression as BASIC does, from the program's variables", async () => {
@@ -87,7 +88,7 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         expect(byLength).toEqual(byEnd);
         const bytes = [...readRange(cpu, ProgramView, byEnd)];
         expect(bytes).toEqual(Assembled);
-        expect(bytes).toEqual(bytes.map((_, i) => testMachine.readbyte(byEnd.start + i)));
+        expect(bytes).toEqual(bytes.map((_, i) => testMachine.memory.peek(byEnd.start + i)));
         expect(clipboardText(bytes)).toBe("©Ċ¢č`Owlč");
     });
 
@@ -96,7 +97,7 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         const top = resolveRange({first: "&FFF0", second: "&10", byLength: true}, context);
         expect(top).toEqual({start: 0xfff0, end: 0xffff});
         expect([...readRange(cpu, ProgramView, top)]).toEqual(
-            Array.from({length: 16}, (_, i) => testMachine.readbyte(0xfff0 + i)),
+            Array.from({length: 16}, (_, i) => testMachine.memory.peek(0xfff0 + i)),
         );
         expect(resolveRange({first: "&FFFF", second: "&FFFF", byLength: false}, context)).toEqual({
             start: 0xffff,
@@ -125,7 +126,7 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         const {testMachine, cpu} = await ran(machine, ["END"]);
         const sidewaysRam = () => memoryViews(cpu).filter(({label}) => /sideways RAM/.test(label));
         expect(sidewaysRam()).toEqual([]);
-        testMachine.loadSidewaysRam(4, Uint8Array.of(1, 2, 3));
+        testMachine.memory.write(0x8000, Uint8Array.of(1, 2, 3), {bank: 4});
         expect(sidewaysRam().map(({label}) => label)).toEqual([
             "Bank 4 (sideways RAM), &8000 to &BFFF",
         ]);
@@ -140,7 +141,9 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         const other = views.find(({view, label}) => /^Bank/.test(label) && view !== basic.view);
         expect(title(other.view)).not.toBe("BASIC");
         // Outside the banks' addresses a bank's view reads as the program does.
-        expect(peekView(cpu, other.view, 0x0070)).toBe(cpu.peekmemAsLanguage(0x0070));
+        expect(readRange(cpu, other.view, {start: 0x0070, end: 0x0070})[0]).toBe(
+            cpu.memory.peek(0x0070),
+        );
         const masterViews = [AndyView, MainView, ShadowView].filter(view =>
             views.some(offered => offered.view === view),
         );
@@ -170,10 +173,10 @@ describe("Shadow RAM on the Master", () => {
     it("reads as the program does even when a frame ends in the OS's VDU driver, which sees shadow RAM", async () => {
         const {testMachine, cpu} = await ran("Master", ShadowProgram);
         // The CPU reads &3000 to &7FFF as the code it last ran sees it, which in the VDU driver is the screen.
-        const seesScreen = () => cpu.peekmem(0x7000) !== 0x5a;
+        const seesScreen = () => cpu.processor.peekmem(0x7000) !== 0x5a;
         for (let tries = 0; tries < 10000 && !seesScreen(); ++tries) await testMachine.runFor(7);
         expect(seesScreen()).toBe(true);
-        expect(peekView(cpu, ProgramView, 0x7000)).toBe(0x5a);
+        expect(readRange(cpu, ProgramView, {start: 0x7000, end: 0x7000})[0]).toBe(0x5a);
     });
 });
 
@@ -186,7 +189,7 @@ describe("Warning that the screen is in shadow RAM", () => {
         await session.loadBasic(`MODE ${mode}\nEND`);
         await session.type("RUN");
         await session.runUntilPrompt();
-        return session._machine.processor;
+        return session;
     }
 
     it.each([

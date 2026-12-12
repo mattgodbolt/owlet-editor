@@ -1,8 +1,8 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
-import {TestMachine} from "jsbeeb/src/test-machine";
-import {installBasic} from "jsbeeb/src/basic-loader";
-import {basicRom, LanguageRomNumber, lineHolding, readPointers} from "jsbeeb/src/basic-state";
+import {MachineSession} from "jsbeeb/machine-session";
+import {installBasic} from "jsbeeb/basic";
+import {basicRom, LanguageRomNumber, lineHolding, readPointers} from "jsbeeb/basic";
 import {BasicWatch} from "../src/basic-watch";
 import {programStatements, statementAt} from "../src/statement-map";
 import {createTokenisers, tokeniserFor} from "../src/tokeniser";
@@ -29,22 +29,23 @@ const CyclesPerRun = 100000;
 // Runs the program as Owlet does, and gives the editor's text of each statement BASIC starts, in turn, as the line
 // number and the text, with what the watch reads of BASIC at its END.
 async function statementsRun(machine) {
-    const testMachine = new TestMachine(machine);
+    const testMachine = new MachineSession(machine);
     await testMachine.initialise();
-    const cpu = testMachine.processor;
+    const cpu = testMachine;
     await testMachine.runFor(Machines[machine].startCycles);
     const tokenisers = await createTokenisers();
     const text = Program.map(line => line.trimStart()).join("\n");
     installBasic(tokeniserFor(tokenisers, cpu.model).tokenise(text), {
-        readByte: address => testMachine.readbyte(address),
-        writeByte: (address, value) => testMachine.writebyte(address, value),
+        readByte: address => testMachine.memory.peek(address),
+        writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
     const program = programStatements(Program, dialectFor(cpu.model));
     const watch = new BasicWatch();
-    const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
-    const {statementStart} = basicRom(cpu.romBank(bank));
+    const bank = cpu.memory.bankPagedBy(cpu.memory.peek(LanguageRomNumber));
+    const {statementStart} = basicRom(cpu.memory.peekRange(0x8000, 0x4000, {bank}));
     const seen = [];
-    const hook = testMachine.addBreakpoint("execute", statementStart, {bank}, () => {
+    const hook = testMachine.debug.onInstruction(pc => {
+        if (pc !== statementStart || testMachine.memory.bankAt(pc) !== bank) return;
         const {line} = watch.read(cpu);
         if (!line) return;
         const range = statementAt(program, line);
@@ -65,23 +66,23 @@ async function statementsRun(machine) {
 
 // A machine that has booted, with the watch reading it (so tracking writes) before `lines` are run as Owlet runs them.
 async function bootedMachine(machine) {
-    const testMachine = new TestMachine(machine);
+    const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    return {testMachine, cpu: testMachine.processor, tokenisers: await createTokenisers()};
+    return {testMachine, cpu: testMachine, tokenisers: await createTokenisers()};
 }
 
 async function run({testMachine, cpu, tokenisers}, lines) {
     installBasic(tokeniserFor(tokenisers, cpu.model).tokenise(lines.join("\n")), {
-        readByte: address => testMachine.readbyte(address),
-        writeByte: (address, value) => testMachine.writebyte(address, value),
+        readByte: address => testMachine.memory.peek(address),
+        writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
     await testMachine.type("RUN");
     await testMachine.runFor(CyclesPerRun * 5);
 }
 
 const shownResidents = watch =>
-    Object.fromEntries(watch.read(watch.cpu).residents.map(({name, value}) => [name, value]));
+    Object.fromEntries(watch.read(watch.machine).residents.map(({name, value}) => [name, value]));
 
 describe("BasicWatch resident integers", () => {
     for (const machine of ["B", "Master"]) {
@@ -116,7 +117,7 @@ describe("BasicWatch resident integers", () => {
                 await run(booted, ["X%=1:X%=0", "END"]);
                 expect(shownResidents(watch)).toEqual({"X%": "0"});
                 // The reset clears every resident integer, which is not the program's doing.
-                booted.cpu.reset(true);
+                booted.cpu.reset();
                 await booted.testMachine.runFor(Machines[machine].startCycles);
                 watch.restart();
                 expect(shownResidents(watch)).toEqual({});
@@ -137,11 +138,11 @@ describe("BasicWatch resident integers", () => {
             it("leaves the machine on its fast path when it stops watching", async () => {
                 const {cpu} = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                expect(cpu.onFastPath).toBe(true);
+                expect(cpu.processor.debugWrite.handlers).toEqual([]);
                 watch.read(cpu);
-                expect(cpu.onFastPath).toBe(false);
+                expect(cpu.processor.debugWrite.handlers).toHaveLength(1);
                 watch.untrack();
-                expect(cpu.onFastPath).toBe(true);
+                expect(cpu.processor.debugWrite.handlers).toEqual([]);
             });
         });
     }
@@ -149,11 +150,11 @@ describe("BasicWatch resident integers", () => {
 
 describe("BasicWatch", () => {
     it("says when the language is not a BASIC", async () => {
-        const testMachine = new TestMachine("B");
+        const testMachine = new MachineSession("B");
         await testMachine.initialise();
-        const cpu = testMachine.processor;
-        const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
-        cpu.romBank(bank).fill(0);
+        const cpu = testMachine;
+        const bank = cpu.memory.bankPagedBy(cpu.memory.peek(LanguageRomNumber));
+        cpu.processor.romBank(bank).fill(0);
         expect(new BasicWatch().read(cpu)).toEqual({basic: false, title: ""});
     });
 
@@ -277,7 +278,7 @@ describe("BasicWatch running line", () => {
                         "]",
                         "NEXT",
                     ]);
-                    const peek = address => booted.cpu.peekmemAsLanguage(address);
+                    const peek = address => booted.cpu.memory.peek(address);
                     let elsewhere = 0;
                     for (let frame = 0; frame < FramesWatched; ++frame) {
                         await booted.testMachine.runFor(CyclesPerFrame);
@@ -299,16 +300,16 @@ describe("BasicWatch running line", () => {
                 const watch = new BasicWatch();
                 watch.read(cpu);
                 await run(booted, ["0GOTO0", '22222P."NO"']);
-                const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
+                const bank = cpu.memory.bankPagedBy(cpu.memory.peek(LanguageRomNumber));
                 const after = romAddressAfter(
-                    cpu.romBank(bank),
+                    cpu.processor.romBank(bank),
                     EndOfStatement,
                     EndOfStatementBaseStore.length,
                 );
                 // Stopped after the base is written and before the offset is, an interrupt is taken there.
                 await testMachine.runUntilAddress(after, 1, {bank});
-                cpu.sysvia.setca1(true);
-                cpu.sysvia.setca1(false);
+                cpu.processor.sysvia.setca1(true);
+                cpu.processor.sysvia.setca1(false);
                 await testMachine.runUntilAddress(after + OffsetStoreDistance, 1, {bank});
                 expect(watch.read(cpu).line?.number).toBe(0);
                 await testMachine.runUntilAddress(
@@ -332,22 +333,22 @@ describe("BasicWatch running line", () => {
                 const {cpu, testMachine} = booted;
                 const watch = new BasicWatch();
                 watch.read(cpu);
-                const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
-                const returned = romAddressAfter(cpu.romBank(bank), CallReturn);
+                const bank = cpu.memory.bankPagedBy(cpu.memory.peek(LanguageRomNumber));
+                const returned = romAddressAfter(cpu.processor.romBank(bank), CallReturn);
                 installBasic(
                     tokeniserFor(booted.tokenisers, cpu.model).tokenise(
                         // Long enough for the typing of RUN to be over before the FN returns.
                         "FOR I%=1 TO 2000:NEXT:X=FNa+GET\nEND\nDEF FNa=1",
                     ),
                     {
-                        readByte: address => testMachine.readbyte(address),
-                        writeByte: (address, value) => testMachine.writebyte(address, value),
+                        readByte: address => testMachine.memory.peek(address),
+                        writeByte: (address, value) => testMachine.memory.write(address, [value]),
                     },
                 );
                 await testMachine.type("RUN");
                 await testMachine.runUntilAddress(returned, 1, {bank});
-                cpu.sysvia.setca1(true);
-                cpu.sysvia.setca1(false);
+                cpu.processor.sysvia.setca1(true);
+                cpu.processor.sysvia.setca1(false);
                 await testMachine.runFor(CyclesPerRun);
                 expect(watch.read(cpu).line?.number).toBe(10);
             });
@@ -896,7 +897,7 @@ function handledShown(state, lines, machine) {
 async function runWatched(machine, lines, {disc} = {}) {
     const booted = await bootedMachine(machine);
     // An empty disc, so that a * command DFS does not know is looked for on it and is not found.
-    if (disc) booted.testMachine.loadDiscData(blankDisc());
+    if (disc) await booted.testMachine.media.loadDisc({name: "blank.ssd", bytes: blankDisc()});
     const watch = new BasicWatch();
     watch.read(booted.cpu);
     await run(booted, lines);
@@ -1408,8 +1409,8 @@ async function watching(machine, lines) {
     const watch = new BasicWatch();
     watch.read(booted.cpu);
     installBasic(tokeniserFor(booted.tokenisers, booted.cpu.model).tokenise(lines.join("\n")), {
-        readByte: address => booted.testMachine.readbyte(address),
-        writeByte: (address, value) => booted.testMachine.writebyte(address, value),
+        readByte: address => booted.testMachine.memory.peek(address),
+        writeByte: (address, value) => booted.testMachine.memory.write(address, [value]),
     });
     await booted.testMachine.type("RUN");
     return {booted, watch};

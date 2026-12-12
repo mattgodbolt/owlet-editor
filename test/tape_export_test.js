@@ -49,10 +49,10 @@ async function withProgram(machine, extraRoms) {
     const session = await booted(machine, extraRoms);
     const cpu = cpuOf(session);
     await session.loadBasic(`10 ${Hello}`);
-    const page = cpu.readmem(BasicPageHighByte) << 8;
-    const top = cpu.readmem(BasicTopLow) | (cpu.readmem(BasicTopHigh) << 8);
+    const page = cpu.memory.peek(BasicPageHighByte) << 8;
+    const top = cpu.memory.peek(BasicTopLow) | (cpu.memory.peek(BasicTopHigh) << 8);
     const program = [];
-    for (let address = page; address < top; ++address) program.push(cpu.readmem(address));
+    for (let address = page; address < top; ++address) program.push(cpu.memory.peek(address));
     return {session, program, image: Uint8Array.from(tapeImage(program, cpu))};
 }
 
@@ -120,7 +120,7 @@ describe("The exported tape", () => {
                     );
                     expect(await afterRunning(session, TapeSearchCycles)).toContain("Loading");
                     const cpu = cpuOf(session);
-                    expect(program.map((_, i) => cpu.readmem(page + i))).toEqual(program);
+                    expect(program.map((_, i) => cpu.memory.peek(page + i))).toEqual(program);
 
                     await session.type("OLD");
                     await session.type("RUN");
@@ -142,11 +142,11 @@ describe("The exported tape", () => {
                     const cpu = cpuOf(session);
                     // Entered at BASIC's entry, which starts with NEW (it marks the program's end at PAGE+1), over
                     // the program that was loaded where PAGE is
-                    expect(cpu.readmem(page + 1)).toBe(NewMarker);
+                    expect(cpu.memory.peek(page + 1)).toBe(NewMarker);
                     expect(
                         program
                             .slice(ProgramStartsAfterLine)
-                            .map((_, i) => cpu.readmem(page + ProgramStartsAfterLine + i)),
+                            .map((_, i) => cpu.memory.peek(page + ProgramStartsAfterLine + i)),
                     ).toEqual(program.slice(ProgramStartsAfterLine));
 
                     await session.type("PRINT 1+1");
