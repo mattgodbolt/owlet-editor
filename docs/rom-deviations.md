@@ -52,7 +52,7 @@ BASIC does, and shows as an error.
     own definition as the keyword), so BASIC uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT`
     is set (`[OPT0:STAPAGE:]` assembles `8D E8 19`, `[OPT3:STAPAGE:]` stops, as do `[OPT3:LDATOPX:]` and
     `[OPT3:LDAPAGE%:]`, on both ROMs). It is red where a space would read the keyword, with the fix "Insert a space
-    after STA", even where the rest is then ignored junk (`LDA TOPX` and `LDA PAGE%` are `LDA TOP` and `LDA PAGE`, and
+    after" the mnemonic (`STA`, `LDA`), even where the rest is then ignored junk (`LDA TOPX` and `LDA PAGE%` are `LDA TOP` and `LDA PAGE`, and
     red for the junk). A keyword that cannot start an operand at all (`LDAPRINT`, `LDATOX`, `LDALEN%`, `LDAEND`) is
     red too, without the fix, as a space would not mend it. A name that is not read as a keyword, a conditional one
     such as `PAGE` or `HIMEM` followed by a letter, digit, `_` or backtick (`STAPAGEX`, `LDAPAGE1`, `LDAHIMEMX`, with
