@@ -1,6 +1,7 @@
 import {readFileSync} from "node:fs";
 import {describe, expect, it} from "vitest";
 import {HtmlValidate} from "html-validate";
+import {attributionHtml} from "../src/attribution.js";
 
 // Pages we author. index.html is a Vite/EJS template, so its template tags are removed before checking.
 const AuthoredPages = ["index.html", "src/root.html", "src/analytics.html"];
@@ -32,6 +33,18 @@ describe("HTML validation", () => {
     it.each(AuthoredPages)("%s is valid HTML", async page => {
         const markup = readFileSync(page, "utf8").replace(/<%[\s\S]*?%>/g, "");
         expect(await problemsIn(markup, page)).toEqual([]);
+    });
+
+    // The markup that JS puts into the page is checked inside the element it is put into.
+    it.each([
+        ["Twitter", 1, {author: "someone"}],
+        ["Mastodon", 3, {src: "https://example.social/@someone/123"}],
+    ])("the %s attribution is valid HTML", async (_name, version, json) => {
+        const html = attributionHtml(json, version);
+        expect(html).not.toBe("");
+        expect(await problemsIn(`<div class="kudos"><span id="like">${html}</span></div>`)).toEqual(
+            [],
+        );
     });
 
     // Guards the check itself: this is the mistake that went unnoticed in root.html for nearly three years.

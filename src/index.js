@@ -9,6 +9,7 @@ import logo from "/assets/images/monster.png";
 import "./owlet-editor.less";
 import {saveMachine, saveProgram, savedMachine, savedProgram} from "./saved-program";
 import {choiceNamed} from "./machines";
+import {attributionHtml} from "./attribution";
 
 self.MonacoEnvironment = {getWorker: () => new EditorWorker()};
 
@@ -19,20 +20,8 @@ function programUrl(id) {
 }
 
 function updateUiForProgram(id, json, v) {
-    // Twitter
-    if (v === 1) {
-        $("#like").html(
-            `<span class="heart">♥</span>code originally posted by ${json.author} on Twitter`,
-        );
-    }
-
-    // Mastodon
-    if (v === 3) {
-        let author = /@\w+/g.exec(json.src);
-        $("#like").html(
-            `<a href='${json.src}'><span class="heart">♥</span> code posted by ${author} on Mastodon<a>`,
-        );
-    }
+    const html = attributionHtml(json, v);
+    if (html) $("#like").html(html);
 }
 
 window.u = updateUiForProgram;
