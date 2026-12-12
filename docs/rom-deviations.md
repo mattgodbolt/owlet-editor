@@ -39,14 +39,15 @@ BASIC does, and shows as an error.
     its first token is red with a hover that says which of the two BASICs does this and that the instruction is `ASL A`,
     not what was written. Where the operand and what follows it form an operand that `LDA` would take (all of the
     above, with `A AND 1` and `A +1`), the program may mean it as an address, so the hover does not say a `\` is
-    probably missing and there is no quick fix; anything else (`ASL A hello`, `ASL A+1 hello`) is the junk mark above,
+    probably missing, advises a rename and has no quick fix; anything else (`ASL A hello`, `ASL A+1 hello`) is the junk mark above,
     with its "Insert \ before the junk" fix. A plain `ASL A` and `ASL A \ comment` are not marked, nor is an operand
     the BASIC in use reads as an address (`ASL a%` and `ASL a(1)` on BASIC II, `ASL A2` and `ASL AB(1)` on BASIC IV).
     Recorded on both ROMs in `asm-accumulator-422`, except `ASL AB(1)` on BASIC IV and `ASL a(1)` on BASIC II, which
     read an array the recorder does not define (the ROM stops with `Array`, which says nothing about syntax); those two
     were assembled by hand after a `DIM`, and read the array element (`06 2B` with the element 43). The oracle cannot test these marks (the
     statement is cut at the first junk and still runs) and lists them as STRICTER. How a program should write an
-    address that starts with an `A` (parentheses, a leading `+`, a rename) is not decided (#422).
+    address that starts with an `A` is not decided (#422): the hover advises renaming the variable to start with another
+    letter, which works on both BASICs, and does not suggest parentheses or a leading `+`.
   - **An operand that starts with a keyword spelled in full, straight after a mnemonic** (`STAPAGE`, `LDAGET`,
     `ASLTOP,X`, `LDATOPX`, `LDAPAGE%`). The name is a variable, which no program can define (BASIC would tokenise its
     own definition as the keyword), so BASIC uses `P%` in its place, or stops with "No such variable" if bit 1 of `OPT`
