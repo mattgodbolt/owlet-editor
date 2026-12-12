@@ -52,7 +52,9 @@ shows where the program had got to. It works on the Model B and the Master 128 a
 The panel says what the program is doing: running line N; waiting at line N for a key (`GET`, `INPUT` and the like),
 vsync (`*FX19`), the sound queue or the filing system (for ever, as Owlet has no disc in the drive); or stopped with an
 error, such as **No such variable (ERR 26) at line N**, with the statement marked in red until the program runs again,
-which helps when the message isn't on the screen after `VDU 5` or a `CLS`. Escape is shown in amber, as people press
+which helps when the message isn't on the screen after `VDU 5` or a `CLS`. An error reading an item of `DATA` also
+says where the item is, as in **Too big (ERR 20) at line 50 reading DATA on line 40**; BASIC reports only the
+`READ`'s line. Escape is shown in amber, as people press
 Escape on purpose. Under that, the panel lists the errors that `ON ERROR` handlers took, which are otherwise easy to
 miss.
 

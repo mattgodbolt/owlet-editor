@@ -43,6 +43,12 @@ An abbreviation such as `P.` is marked as it is written. The panel says:
   again (the run button, or a `RUN`, `GOTO` or `PROC` at the prompt; not a `LIST`), because the message is often not on
   the emulated screen: after `VDU 5` with the graphics cursor off the screen or in the background colour, after a
   `CLS`, or once a mistyped `REPORT` has replaced it.
+- **Too big (ERR 20) at line N reading DATA on line M**: an error in a `READ` whose item is in a `DATA` statement
+  in line M. BASIC reports the `READ`'s line, as `ERL` does, and that is what is marked; M is
+  where it found the item, so `RESTORE`, and `DATA` a long way from the `READ`, need no hunting. It is shown only
+  where Debug can tell the error is in the item: an `Out of DATA` has no item, and an error in the `READ`'s own
+  expression (`READ A(11)`) is not the `DATA`'s fault, so neither names a `DATA` line. The same is added to the errors
+  `ON ERROR` handlers took.
 - **STOP at line N** is shown the same way: the program stopped where it should not have gone on.
 - **Escape (ERR 17) at line N** is shown the same way but in amber, as people press Escape on purpose.
 - **..., which has changed since the error**: the editor's line N is not what BASIC ran, so nothing is marked.
@@ -97,6 +103,14 @@ if Debug was on to catch the pointer as the error was raised; switched on later,
 inside an `EVAL` marks the statement the `EVAL` is in, as `X=EVAL("x")` in `IF 1 THEN X=EVAL("x")`. BASIC raises an
 error in a `PROC`'s or `FN`'s arguments, inside an `EVAL` or not, at its `DEF`, so that is what is marked: the `DEF`'s
 name and parameters, in the line `ERL` gives.
+
+The `DATA` line of an error in a `READ` is found from BASIC's expression pointer as the error is raised, which BASIC
+leaves on the item it was reading when that item is the trouble, and in the `READ` itself when the trouble is in what
+the `READ` stores into. (BASIC's `DATA` pointer, at &1C, is of no use: it is only moved on once an item has been read,
+so at the error it is still on the end of the item before, in another line if the item is the first in its line. Both
+BASIC II and BASIC IV reset it to `PAGE` once the error is reported.) So the pointer is looked at only if the
+statement is a `READ`, and only counts if it is in a `DATA` statement. Switched on after the error, Debug has no
+pointer to look at and says nothing of the `DATA`.
 
 ## Resident integers
 
