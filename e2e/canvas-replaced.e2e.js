@@ -11,6 +11,16 @@ test("when WebGL starts and then fails, the picture shows in 2D and follows the 
         route => route.abort(),
     );
     await page.addInitScript(() => {
+        // jsbeeb turns down WebGL drawn in software, which is all a machine with no GPU has, and never claims the canvas.
+        const {getContext} = HTMLCanvasElement.prototype;
+        HTMLCanvasElement.prototype.getContext = function (type, options) {
+            const context = getContext.call(this, type, {
+                ...options,
+                failIfMajorPerformanceCaveat: false,
+            });
+            if (context && type.startsWith("webgl")) window.claimed = this;
+            return context;
+        };
         WebGLRenderingContext.prototype.getShaderParameter = () => false;
         window.WebGL2RenderingContext.prototype.getShaderParameter = () => false;
     });
@@ -22,6 +32,7 @@ test("when WebGL starts and then fails, the picture shows in 2D and follows the 
         await expect.poll(() => page.evaluate(litPixels)).toBeGreaterThan(1000);
     };
     await shows();
+    expect(await page.evaluate(() => window.claimed && !window.claimed.isConnected)).toBe(true);
 
     const width = async () => (await page.locator(".screen").boundingBox()).width;
     const before = await width();
@@ -34,7 +45,14 @@ test("when WebGL starts and then fails, the picture shows in 2D and follows the 
     const first = await page.evaluateHandle(() => window.theEmulator.beeb);
     await page.locator("#machine").selectOption({index: 1});
     await expect
-        .poll(() => page.evaluate(beeb => window.theEmulator.beeb !== beeb, first))
+        .poll(() =>
+            page.evaluate(
+                beeb =>
+                    window.theEmulator.beeb !== beeb &&
+                    window.theEmulator.painted?.beeb === window.theEmulator.beeb,
+                first,
+            ),
+        )
         .toBe(true);
     await shows();
 });
