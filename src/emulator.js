@@ -9,6 +9,13 @@ import {oneAtATime} from "./one-at-a-time";
 
 // What of the picture's border is left off.
 const Crop = {left: 115, top: 45, right: 130, bottom: 30};
+// How much further right than the other modes' jsbeeb draws MODE 7.
+const TeletextShift = 16;
+const TeletextCrop = {
+    ...Crop,
+    left: Crop.left + TeletextShift,
+    right: Crop.right - TeletextShift,
+};
 const urlParams = new URLSearchParams(window.location.search);
 
 let beebjitIncoming = false;
@@ -383,9 +390,11 @@ export class Emulator {
 
     frame(beeb, {minx, miny, maxx, maxy, displayed}) {
         if (beeb !== this.beeb) return;
+        if (displayed) beeb.video.crop = displayed.teletext ? TeletextCrop : Crop;
+        const {left, top, right, bottom} = beeb.video.crop;
         this.painted = {
             beeb,
-            shown: {left: minx, top: miny, right: maxx, bottom: maxy},
+            shown: {left: minx + left, top: miny + top, right: maxx - right, bottom: maxy - bottom},
             area: displayed,
         };
         this.onPaint?.(this.painted);
