@@ -660,6 +660,28 @@ for (const {name, state} of Machines) {
                 expect(await markedText(page, "handled")).toBe("X=Q");
                 expect(problems).toEqual([]);
             });
+        for (const {name, program, row} of [
+            {
+                name: "an item of DATA",
+                program: "ON ERROR END\nREAD X\nDATA &y",
+                // BASIC II spells it "Bad HEX" and BASIC IV "Bad Hex".
+                row: /^Bad hex \(ERR 28\) at line 20 reading DATA on line 30, taken by the ON ERROR at line 10$/i,
+            },
+            {
+                name: "the arguments of a call",
+                program: "ON ERROR END\nX=FNX(1E11)\nDEFFNX(X%)=1",
+                row: /^Too big \(ERR 20\) at line 30 from FNX arguments at line 20, taken by the ON ERROR at line 10$/,
+            },
+        ])
+            test(`a handled error in ${name} says which line it is in`, async ({page, baseURL}) => {
+                const problems = await open(page, baseURL, program, state);
+                await debugButton(page).click();
+                await page.locator('[data-action="run"]').click();
+                await expect(status(page)).toHaveText("At BASIC's prompt");
+                await expect.poll(async () => (await handledRows(page)).join("\n")).toMatch(row);
+                expect(problems).toEqual([]);
+            });
+
         test("a program waiting for a key says so, with the keyword and line, and moves on when one is pressed", async ({
             page,
             baseURL,
