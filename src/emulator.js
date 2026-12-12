@@ -152,7 +152,7 @@ export class Emulator {
         setInterval(this.timer.bind(this), 1000);
         // Called on each animation frame, while something watches the machine.
         this.onFrame = null;
-        // Called as each of this machine's frames is painted, with `painted`.
+        // Called with `painted` as each of this machine's frames is painted, and when a paused one is shown to the beam.
         this.onPaint = null;
         // Called when a program is about to start on a machine that has just booted, or has been given a saved state.
         this.onProgramStart = null;

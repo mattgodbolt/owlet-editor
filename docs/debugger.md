@@ -199,7 +199,7 @@ has got to since. A frame is built over a whole field and the marks are one inst
 within a frame shows where it was when the frame ended: the text cursor, for one, can be marked where a `PRINT TAB(0,0)`
 left it while the flashing cursor in the picture is still after the text. While the emulator is paused it paints no more,
 so the marks stay as they were at its last paint (the machine is read directly only if it has not painted since the box
-was ticked).
+was ticked). With Show beam on, pausing shows the picture down to the beam, and the marks are read again then.
 
 How it works: the values are the MOS's VDU variables in main RAM, `&300` to `&319`, `&324` to `&327` and `&355`, and
 VDU status at `&D0`, which are at the same addresses on OS 1.20 and the Master's MOS 3.20, shadow modes included
