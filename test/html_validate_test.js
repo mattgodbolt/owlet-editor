@@ -17,8 +17,6 @@ const validator = new HtmlValidate({
         "no-implicit-button-type": "off",
         // role="region" on a div is valid ARIA; <section> would also change the layout.
         "prefer-native-element": "off",
-        // Legacy sizes such as height="100%" and width="16px" are not valid HTML, but the CSS relies on them.
-        "attribute-allowed-values": "off",
     },
 });
 
