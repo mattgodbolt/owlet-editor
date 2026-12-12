@@ -109,7 +109,8 @@ is red.
   it, just after its last token where the line ends too soon (F8 puts the cursor there). A statement you type in
   front of a `:` or an `ELSE` (`FOR I=1 TO` in front of `:PRINT I:NEXT`), a condition you type in front of a `THEN`
   (`IF X AND` in front of ` THEN 100`) or a statement in front of a `)` the editor closed for you (`IF (X A`) is not
-  red either while the cursor is on its line; once the cursor leaves, it is red if it is still wrong.
+  red either while the cursor is on its line; once the cursor leaves, or you stop typing for three seconds, it is red if it
+  is still wrong.
 - **Hover over red text for the reason.** About half a second after you stop typing, red text gets an error squiggle,
   with BASIC's own message where Owlet knows it (`Mistake`, `Syntax error`, `No TO`, `Missing ,`...). F8 goes to the
   next one.
