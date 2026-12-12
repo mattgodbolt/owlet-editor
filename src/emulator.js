@@ -146,7 +146,8 @@ export class Emulator {
         this.onAnimFrame = () => this.frameFunc();
         this.ready = false;
         this.rebuilding = false;
-        // Builds that overlapped could finish out of order, so each waits for the one before; each builds the machine chosen when it starts, so the last chosen is the last built.
+        // Builds that overlapped could finish out of order, so each waits for the one before; each builds the machine
+        // chosen when it starts, so the last chosen is the last built.
         this.initialise = oneAtATime(() => this.build());
     }
 
