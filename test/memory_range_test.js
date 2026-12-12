@@ -17,6 +17,8 @@ import {
 import {evaluate, ExpressionError} from "../src/memory-expression";
 import {createTokenisers, tokeniserFor} from "../src/tokeniser";
 import {Machines} from "../src/machines";
+import {owletText} from "../src/tokens";
+import {tokeniseBasicII} from "../src/tokeniser";
 
 const RunCycles = 2000000;
 const Assembled = [0xa9, 0x0a, 0xa2, 0x0d, 0x60, 0x4f, 0x77, 0x6c, 0x0d];
@@ -89,6 +91,21 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         expect(bytes).toEqual(Assembled);
         expect(bytes).toEqual(bytes.map((_, i) => testMachine.readbyte(byEnd.start + i)));
         expect(clipboardText(bytes)).toBe("©Ċ¢č`Owlč");
+    });
+
+    it("gives every byte back through the clipboard, Owlet's reading of it and the tokeniser", () => {
+        const bytes = Array.from({length: 256}, (_, i) => i);
+        const visible = new Map([
+            [0xa0, "\u01a0"],
+            [0xad, "\u01ad"],
+        ]);
+        for (const byte of bytes) {
+            const text = clipboardText([byte]);
+            if (visible.has(byte)) expect(text).toBe(visible.get(byte));
+            expect(owletText(text)).toBe(text);
+            const tokenised = tokeniseBasicII(`10 REM ${owletText(text)}`);
+            expect(tokenised.charCodeAt(tokenised.length - 3)).toBe(byte);
+        }
     });
 
     it("reads up to &FFFF and refuses a range that runs past it or starts outside memory", async () => {
