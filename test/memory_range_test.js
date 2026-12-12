@@ -108,6 +108,19 @@ describe.each(["B", "Master"])("Memory ranges on the %s", machine => {
         }
     });
 
+    it("reads a raw U+00A0 or U+00AD in program text as the visible character, even at the start of a line", () => {
+        for (const [raw, byte] of [
+            ["\u00a0", 0xa0],
+            ["\u00ad", 0xad],
+        ]) {
+            const text = owletText(`${raw}REM ${raw}`);
+            expect(text).toBe(`${clipboardText([byte])}REM ${clipboardText([byte])}`);
+            const tokenised = tokeniseBasicII(`10 ${text}`);
+            expect(tokenised.charCodeAt(tokenised.length - 3)).toBe(byte);
+            expect(tokenised.charCodeAt(5)).toBe(byte);
+        }
+    });
+
     it("reads up to &FFFF and refuses a range that runs past it or starts outside memory", async () => {
         const {testMachine, cpu, context} = await ran(machine, ["END"]);
         const top = resolveRange({first: "&FFF0", second: "&10", byLength: true}, context);
