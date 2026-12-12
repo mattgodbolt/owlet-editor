@@ -3,6 +3,7 @@ import {
     basicRom,
     ErrorBlockPointer,
     findLine,
+    firstStatement,
     holds,
     LanguageRomNumber,
     lineHolding,
@@ -15,7 +16,6 @@ import {
     TextPointerBase,
     TextPointerOffset,
 } from "jsbeeb/basic";
-import {firstStatement} from "jsbeeb/src/basic-state";
 import {keywords} from "./tokens";
 
 const LineHeaderBytes = 4;
