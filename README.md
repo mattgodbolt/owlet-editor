@@ -2,7 +2,7 @@
 A simple, intuitive creative coding tool for BBC BASIC inspired by [BBC Micro Bot](https://mastodon.me.uk/@bbcmicrobot)
 
 
-Try the beta now at [bbcmic.ro](https://bbcmic.ro) and get coding! Type a program in the editor, press the run button,
+Try it now at [bbcmic.ro](https://bbcmic.ro) and get coding! Type a program in the editor, press the run button,
 and it runs on an emulated BBC Micro beside it.
 
 ## A modern editor for a classic language
