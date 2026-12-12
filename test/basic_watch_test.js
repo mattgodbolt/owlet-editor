@@ -990,6 +990,193 @@ describe("BasicWatch errors", () => {
                 });
             });
 
+            // The arguments that give an error in every case of mattgodbolt/owlet-editor#409, called as P.FNX(...) on line 20
+            // of a program whose DEFFNX(X%) is on line 40, as [arguments, error number].
+            const CallsWithErrors = [
+                ["1E11", 20],
+                ["2^99", 20],
+                ["SQRTRUE", 21],
+                ["ASN2", 21],
+                ["LN-1", 22],
+                ["LOG-1", 22],
+                ["", 26],
+                ["1-", 26],
+                ["SIN1E11", 23],
+                ["EXP99", 24],
+                ["A(1)", 14],
+                ["FNX", 31],
+                ["&y", 28],
+                ["BGET#0", 222],
+                ["1/0", 18],
+                ["$40", 8],
+                ['OPENIN"XXXXXXXXXXXX"', 204],
+                ['MID$("")', 5],
+                ['EVAL"(1"', 27],
+                ['EVAL"LEN"""', 9],
+                ['EVAL"1="""""', 6],
+                ['STRING$(128,"X")+STRING$(128,"X")', 19],
+            ];
+            // `call` is the line number of the call an error in the arguments was in, and the name of what it called, or
+            // null where the error is not in the arguments of a call.
+            it.each([
+                ...CallsWithErrors.map(([call, number]) => ({
+                    name: `P.FNX(${call})`,
+                    lines: ["REM", `P.FNX(${call})`, "END", "DEFFNX(X%)=1"],
+                    error: [number, 40],
+                    call: [20, "FNX"],
+                })),
+                {
+                    name: "a PROC",
+                    lines: ["PROCx(1E11)", "END", "DEFPROCx(X%)", "ENDPROC"],
+                    error: [20, 30],
+                    call: [10, "PROCx"],
+                },
+                {
+                    name: "a FN in the arguments of another, which BASIC reads with its caller's DEF",
+                    lines: ["X=FNa(FNb(1E11))", "END", "DEFFNa(a%)=1", "DEFFNb(b%)=1"],
+                    error: [20, 40],
+                    call: [10, "FNb"],
+                },
+                {
+                    name: "a FN in the arguments of a PROC",
+                    lines: ["PROCa(FNb(1E11))", "END", "DEFPROCa(a%)", "ENDPROC", "DEFFNb(b%)=1"],
+                    error: [20, 50],
+                    call: [10, "FNb"],
+                },
+                {
+                    name: "the same FN in its own arguments",
+                    lines: ["X=FNx(FNx(1E11))", "END", "DEFFNx(a%)=1"],
+                    error: [20, 30],
+                    call: [10, "FNx"],
+                },
+                {
+                    name: "a call in the body of another",
+                    lines: [
+                        "PROCa(1)",
+                        "END",
+                        "DEFPROCa(a%)",
+                        "PROCb(1E11)",
+                        "ENDPROC",
+                        "DEFPROCb(b%)",
+                    ],
+                    error: [20, 60],
+                    call: [40, "PROCb"],
+                },
+                {
+                    name: "a call in a GOSUB in loops, with an earlier call that was fine",
+                    lines: [
+                        "PROCb(1)",
+                        "FORI%=1TO2:REPEAT:GOSUB 100:UNTIL1:NEXT",
+                        "END",
+                        "DEFPROCb(b%):ENDPROC",
+                        "100PROCb(1E11)",
+                        "RETURN",
+                    ],
+                    error: [20, 40],
+                    call: [100, "PROCb"],
+                },
+                {
+                    name: "a call in a recursive DEF's own line",
+                    lines: ["DEFFNx(a%)=FNx(a%-1E11)", "PRINTFNx(1)"],
+                    error: [20, 10],
+                    call: [10, "FNx"],
+                },
+                {
+                    name: "an EVAL in the arguments, where BASIC has only the statement of the call",
+                    lines: ["X=FNx(1)", "END", 'DEFFNx(a%)=EVAL"FNy(1E11)"', "DEFFNy(b%)=1"],
+                    error: [20, 40],
+                    call: [30, "FNy"],
+                },
+                {
+                    name: "an EVAL in the arguments of a call in the arguments of another, which BASIC does not say",
+                    lines: ['X=FNa(FNb(EVAL"(1"))', "END", "DEFFNa(a%)=1", "DEFFNb(b%)=1"],
+                    error: [27, 40],
+                    call: null,
+                },
+                {
+                    name: "an error in the body of a PROC",
+                    lines: ["PROCx(1)", "END", "DEFPROCx(X%)", "PRINT 1/0", "ENDPROC"],
+                    error: [18, 40],
+                    call: null,
+                },
+                {
+                    name: "an error in the body of a FN",
+                    lines: ["PRINTFNy(-1)", "END", "DEFFNy(Y)=SQRY"],
+                    error: [21, 30],
+                    call: null,
+                },
+                {
+                    name: "an error in the body of a FN, called in an expression",
+                    lines: ["X=1+FNy(1)", "END", "DEFFNy(Y)=1/0:REM"],
+                    error: [18, 30],
+                    call: null,
+                },
+                {
+                    name: "a FN that is not defined",
+                    lines: ["P.FNX(FNY)", "END", "DEFFNX(X%)=1"],
+                    error: [29, 30],
+                    call: null,
+                },
+            ])(
+                "shows the line of the call for an error in the arguments of $name",
+                async ({lines, error, call}) => {
+                    const [number, line] = error;
+                    const booted = await bootedMachine(machine);
+                    const watch = new BasicWatch();
+                    watch.read(booted.cpu);
+                    await run(booted, lines);
+                    const {error: shown} = watch.read(booted.cpu);
+                    expect({number: shown.number, line: shown.line.number}).toEqual({number, line});
+                    expect(shown.related).toEqual(
+                        call && {kind: "CALL", number: call[0], name: call[1]},
+                    );
+                },
+            );
+
+            it("shows the line of the call for each error an ON ERROR took in the arguments of a call", async () => {
+                const lines = [
+                    "ON ERROR N%=N%+1:ON N% GOTO 30,40",
+                    "X=FNx(1E11)",
+                    "Y=FNx(1E11)",
+                    "END",
+                    "DEFFNx(a%)=1",
+                ];
+                const {booted, watch} = await runWatched(machine, lines);
+                const {errors} = watch.read(booted.cpu).handled;
+                expect(errors.map(({line, related}) => [line.number, related])).toEqual([
+                    [50, {kind: "CALL", number: 30, name: "FNx"}],
+                    [50, {kind: "CALL", number: 20, name: "FNx"}],
+                ]);
+            });
+
+            it("keeps the line of the call when the program is edited before the error is read", async () => {
+                const booted = await bootedMachine(machine);
+                const watch = new BasicWatch();
+                watch.read(booted.cpu);
+                await run(booted, ["GOTO 40", "END", "DEFFNx(a%)=1", "X=FNx(1E11)", "REM"]);
+                await booted.testMachine.type(`35REM ${"x".repeat(40)}`);
+                await booted.testMachine.runFor(CyclesPerRun);
+                const {error} = watch.read(booted.cpu);
+                expect({line: error.line.number, related: error.related}).toEqual({
+                    line: 30,
+                    related: {kind: "CALL", number: 40, name: "FNx"},
+                });
+            });
+
+            it("does not show a call typed at the prompt", async () => {
+                const booted = await bootedMachine(machine);
+                const watch = new BasicWatch();
+                watch.read(booted.cpu);
+                await run(booted, ["END", "DEFFNx(a%)=1"]);
+                await booted.testMachine.type("PRINT FNx(1E11)");
+                await booted.testMachine.runFor(CyclesPerRun);
+                expect(watch.read(booted.cpu).error).toEqual({
+                    number: 20,
+                    message: "Too big",
+                    line: null,
+                });
+            });
+
             it("marks the line of an error raised before it started watching", async () => {
                 const booted = await bootedMachine(machine);
                 const lines = ["X=1:PRINT 1/0:Y=2"];

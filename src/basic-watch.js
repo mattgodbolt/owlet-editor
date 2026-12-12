@@ -32,6 +32,10 @@ const MissingToken = 0x8d;
 // The text BASIC runs on an error: an ON ERROR's, or after ON ERROR OFF and at the prompt, its own handler in its ROM.
 const ErrorHandler = 0x16;
 const StackPointer = 0x04;
+// BASIC moves what is on the 6502's stack to its own stack as a PROC or FN is called, so the newest call's frame is
+// always the last four bytes of page 1: the base of its caller's text pointer, then its offset, then the marker.
+const CallFrameBytes = 4;
+const CallFrameEnd = 0x200;
 const HandledErrorsKept = 8;
 const PlacesKept = 64;
 const RomStart = 0x8000;
@@ -39,6 +43,7 @@ const Colon = 0x3a;
 const Space = 0x20;
 const Return = 0x0d;
 const Quote = 0x22;
+const Equals = 0x3d;
 const tokenOf = word => keywords.find(({keyword}) => keyword === word).token;
 const ElseToken = tokenOf("ELSE");
 const ThenToken = tokenOf("THEN");
@@ -118,7 +123,10 @@ const inProgram = high => high !== InputBufferPage && high < RomStart >> 8;
 function errorOffset(peek, line, {statement, expression, inEval}) {
     if (!holds(line, statement)) return null;
     const text = line.start + LineHeaderBytes;
-    const ahead = inEval || (holds(line, expression) && expression >= statement);
+    // BASIC's expression pointer is the caller's while it takes the arguments, so it is not ahead whatever it is in.
+    const ahead =
+        !endsDefinition(peek, line, statement) &&
+        (inEval || (holds(line, expression) && expression >= statement));
     let end = statement;
     while (peek(end) === Space && end > text) --end;
     const code = end < text ? null : peek(end);
@@ -177,6 +185,21 @@ function statementEnds(peek, line) {
     return found;
 }
 
+/**
+ * Whether `address` is the end of the name and parameters of a DEF that is followed by nothing but the colon or return
+ * that ends it, or the = of a FN, which is where BASIC's text pointer is while it takes the arguments of a call. A
+ * statement straight after the parameters (`DEFPROCp(a)X=1`) leaves it there too, so is not told from them.
+ */
+function endsDefinition(peek, line, address) {
+    const offset = address - line.start - LineHeaderBytes;
+    if (!holds(line, address) || peek(statementStart(peek, line, offset)) !== DefToken)
+        return false;
+    if (!statementEnds(peek, line).includes(address)) return false;
+    let next = address + 1;
+    while (peek(next) === Space) ++next;
+    return [Colon, Return, Equals].includes(peek(next));
+}
+
 /** Which statement of `line`, as statementEnds tells them, holds the byte `offset` into its text, or null for null. */
 function part(peek, line, offset) {
     if (offset === null) return null;
@@ -203,6 +226,29 @@ function inData(peek, line, address) {
     return peek(start) === DataToken && address >= start;
 }
 
+/** The name of the PROC or FN that the DEF at `at` defines, as FNname or PROCname, or null if it is not a DEF of one. */
+function definedName(peek, at, end) {
+    let next = at + 1;
+    while (peek(next) === Space) ++next;
+    const token = peek(next);
+    if (token !== ProcToken && token !== FnToken) return null;
+    let name = token === ProcToken ? "PROC" : "FN";
+    while (++next < end && isNameCharacter(peek(next))) name += String.fromCharCode(peek(next));
+    return name;
+}
+
+/**
+ * Where the text pointer of the caller of the call in progress was, which is the statement the call is in, or null
+ * when no call is in progress. It is not the call itself when that is in an expression, and is the DEF of the call
+ * outside it when the call is in the arguments of another.
+ */
+function callerOf(peek) {
+    const frame = CallFrameEnd - CallFrameBytes;
+    const [high, low, offset, marker] = [0, 1, 2, 3].map(index => peek(frame + index));
+    if (marker !== FnToken && marker !== ProcToken) return null;
+    return ((high << 8) | low) + offset - 1;
+}
+
 /**
  * The kinds of other line an error can be about, each with how to tell from the address `at` BASIC's workspace held
  * when it was raised whether it is: a function of the program's lines and of the statement the error was raised in,
@@ -215,7 +261,19 @@ const RelatedKinds = {
     DATA(peek, page, line, offset, at) {
         if (peek(statementStart(peek, line, offset)) !== ReadToken) return null;
         const found = lineHolding(peek, page, at);
-        return found && inData(peek, found, at) ? found.number : null;
+        return found && inData(peek, found, at) ? {number: found.number} : null;
+    },
+    // BASIC reads the DEF of a PROC or FN while it takes the arguments of the call, so an error in them, but not in the
+    // body, is in a statement that starts with the DEF. The expression pointer is on the argument being read, in the
+    // caller's line, unless it is in an EVAL.
+    CALL(peek, page, line, offset, at) {
+        const start = statementStart(peek, line, offset);
+        const name = peek(start) === DefToken ? definedName(peek, start, line.end) : null;
+        const found = name && at !== null ? lineHolding(peek, page, at) : null;
+        const inCaller =
+            found &&
+            peek(statementStart(peek, found, at - found.start - LineHeaderBytes)) !== DefToken;
+        return inCaller ? {number: found.number, name} : null;
     },
 };
 
@@ -226,8 +284,8 @@ const RelatedKinds = {
 function relatedLine(peek, page, line, offset, {related}) {
     if (offset === null) return null;
     for (const {kind, at} of related) {
-        const number = RelatedKinds[kind](peek, page, line, offset, at);
-        if (number !== null) return {kind, number};
+        const found = RelatedKinds[kind](peek, page, line, offset, at);
+        if (found) return {kind, ...found};
     }
     return null;
 }
@@ -267,7 +325,7 @@ class HandledErrors {
      * key has the statement of the line (see statementEnds) rather than the offset.
      */
     place(peek, raised, handler) {
-        const at = `${raised.statement} ${raised.expression} ${raised.inEval} ${handler}`;
+        const at = `${raised.statement} ${raised.expression} ${raised.inEval} ${raised.caller} ${handler}`;
         const known = this.places.get(at);
         if (known) return known;
         const {page} = readPointers(peek);
@@ -380,11 +438,20 @@ export class BasicWatch {
     noteError(peek, block) {
         const {reading: statement, expression, himem} = readPointers(peek);
         const inEval = expression >= word(peek, StackPointer) && expression < himem;
-        const related = [{kind: "DATA", at: expression}];
-        this.raised = {statement, expression, inEval, inProgram: this.programLast, related};
+        const caller = callerOf(peek);
+        const related = [
+            {kind: "DATA", at: expression},
+            {kind: "CALL", at: expression},
+            {kind: "CALL", at: caller},
+        ];
+        this.raised = {statement, expression, inEval, inProgram: this.programLast, caller, related};
         const number = peek(block);
         const handler = word(peek, ErrorHandler);
-        if (number === 0 || inRom(handler)) return;
+        if (number === 0 || inRom(handler)) {
+            // Resolved now, as the program may be edited before the error is read.
+            this.raised.placed = this.handled.place(peek, this.raised, handler);
+            return;
+        }
         this.handled.note(peek, {
             number,
             bytes: messageBytes(peek, block),
@@ -551,8 +618,13 @@ export class BasicWatch {
         if (!inProgram) return this.stopped ?? {...shown, line: null};
         const found = findLine(peek, page, lineNumber);
         const offset = found && this.raised ? errorOffset(peek, found, this.raised) : null;
+        const placed = this.raised?.placed;
         const related =
-            offset === null ? null : relatedLine(peek, page, found, offset, this.raised);
+            placed?.line?.number === lineNumber
+                ? placed.related
+                : offset === null
+                  ? null
+                  : relatedLine(peek, page, found, offset, this.raised);
         this.stopped = {
             ...shown,
             line: {number: lineNumber, bytes: found ? lineBytes(peek, found) : [], offset},

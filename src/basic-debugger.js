@@ -50,10 +50,12 @@ const isStop = ({number, message}) => number === 0 && message === "STOP";
 
 const markFor = error => (error.number === EscapeError ? "quiet" : "error");
 
-const RelatedPhrases = {DATA: "reading DATA"};
+const RelatedPhrases = {
+    DATA: ({number}) => `reading DATA on line ${number}`,
+    CALL: ({name, number}) => `from ${name} arguments at line ${number}`,
+};
 
-const relatedText = related =>
-    related ? ` ${RelatedPhrases[related.kind]} on line ${related.number}` : "";
+const relatedText = related => (related ? ` ${RelatedPhrases[related.kind](related)}` : "");
 
 function describeError(error, range) {
     const what = isStop(error) ? "STOP" : `${error.message} (ERR ${error.number})`;

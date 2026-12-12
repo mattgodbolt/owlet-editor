@@ -36,6 +36,8 @@ const HiddenErrorStatus =
     "Division by zero (ERR 18) at line 100. The variables are as the program left them.";
 // Stops with an error in an item of DATA, which BASIC reports at the READ.
 const DataErrorProgram = ["10 READ X,Y", "20 END", "30 DATA 1", "40 DATA &y"].join("\n");
+// Stops with an error in the arguments of a call, which BASIC reports at the DEF.
+const CallErrorProgram = ["10 X=FNX(1E11)", "20 END", "30 DEFFNX(X%)=1"].join("\n");
 // Stops with an error the first time it runs, and ends at once the next.
 const OnceErrorProgram = ["IF A%=0 THEN A%=1:PRINT 1/0", "END"].join("\n");
 // Waits a second before it stops with an error, so that a run can be seen before it.
@@ -466,6 +468,20 @@ for (const {name, state} of Machines) {
                 /^Bad hex \(ERR 28\) at line 10 reading DATA on line 40\. The variables/i,
             );
             await expect.poll(() => markedText(page, "error")).toBe("READ X,Y");
+            expect(problems).toEqual([]);
+        });
+
+        test("an error in the arguments of a call says which line made it", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, CallErrorProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            await expect(status(page)).toHaveText(
+                /^Too big \(ERR 20\) at line 30 from FNX arguments at line 10\. The variables/,
+            );
+            await expect.poll(() => markedText(page, "error")).toBe("DEFFNX(X%)");
             expect(problems).toEqual([]);
         });
 

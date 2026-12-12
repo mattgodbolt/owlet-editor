@@ -54,7 +54,8 @@ vsync (`*FX19`), the sound queue or the filing system (for ever, as Owlet has no
 error, such as **No such variable (ERR 26) at line N**, with the statement marked in red until the program runs again,
 which helps when the message isn't on the screen after `VDU 5` or a `CLS`. An error reading an item of `DATA` also
 says where the item is, as in **Too big (ERR 20) at line 50 reading DATA on line 40**; BASIC reports only the
-`READ`'s line. Escape is shown in amber, as people press
+`READ`'s line, and so does an error in the arguments of a `PROC` or `FN`, which BASIC reports at the `DEF`, as in
+**Too big (ERR 20) at line 20 from FNX arguments at line 40**. Escape is shown in amber, as people press
 Escape on purpose. Under that, the panel lists the errors that `ON ERROR` handlers took, which are otherwise easy to
 miss.
 
