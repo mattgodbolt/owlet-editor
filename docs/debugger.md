@@ -49,6 +49,12 @@ An abbreviation such as `P.` is marked as it is written. The panel says:
   where Debug can tell the error is in the item: an `Out of DATA` has no item, and an error in the `READ`'s own
   expression (`READ A(11)`) is not the `DATA`'s fault, so neither names a `DATA` line. The same is added to the errors
   `ON ERROR` handlers took.
+- **Too big (ERR 20) at line N from FNX arguments at line M**: an error raised while BASIC evaluated the arguments of
+  a call of `FNX` (or `PROCx`) in line M. BASIC reports the `DEF`'s line, as `ERL` does, and that is what is marked, so
+  M saves hunting for the caller. It is shown only for an error in the arguments, which is one raised at the `DEF`'s
+  name and parameters: an error in the body of a `PROC` or `FN` (`DEFFNy(Y)=SQRY` called as `PRINTFNy(-1)`) is
+  reported at the `DEF` alone. A call typed at the prompt has no line to name, and nor does a call in an `EVAL` in
+  the arguments of another call (see below). The same is added to the errors `ON ERROR` handlers took.
 - **STOP at line N** is shown the same way: the program stopped where it should not have gone on.
 - **Escape (ERR 17) at line N** is shown the same way but in amber, as people press Escape on purpose.
 - **..., which has changed since the error**: the editor's line N is not what BASIC ran, so nothing is marked.
@@ -102,7 +108,9 @@ line the error was, as its error handler moves the text pointer to the `ON ERROR
 if Debug was on to catch the pointer as the error was raised; switched on later, Debug marks the whole line. An error
 inside an `EVAL` marks the statement the `EVAL` is in, as `X=EVAL("x")` in `IF 1 THEN X=EVAL("x")`. BASIC raises an
 error in a `PROC`'s or `FN`'s arguments, inside an `EVAL` or not, at its `DEF`, so that is what is marked: the `DEF`'s
-name and parameters, in the line `ERL` gives.
+name and parameters, in the line `ERL` gives. (An `EVAL` leaves BASIC's text pointer in the same place whether it is in
+the arguments or in a statement straight after the parameters with no colon, as in `DEFPROCp(a)Y=EVAL"x"`; that
+statement is what is marked, and no caller is named.)
 
 The `DATA` line of an error in a `READ` is found from BASIC's expression pointer as the error is raised, which BASIC
 leaves on the item it was reading when that item is the trouble, and in the `READ` itself when the trouble is in what
@@ -111,6 +119,17 @@ so at the error it is still on the end of the item before, in another line if th
 BASIC II and BASIC IV reset it to `PAGE` once the error is reported.) So the pointer is looked at only if the
 statement is a `READ`, and only counts if it is in a `DATA` statement. Switched on after the error, Debug has no
 pointer to look at and says nothing of the `DATA`.
+
+The caller of an error in a call's arguments is found from BASIC's expression pointer as the error is raised, which is
+on the argument it was reading, in the caller's line. (BASIC's text pointer is on the `DEF`, where the error is reported.)
+BASIC keeps the 6502's stack in page 1 for the newest call only, moving the rest to its own stack (at &04) as each call
+is made. The newest call's frame is the last four bytes of page 1: the base of the text pointer of its caller, its
+offset, and the marker (the `FN` or `PROC` token). That pointer is of the statement the call is in, which for a `FN`
+in an expression is not the call itself, and for a call in the arguments of another is the statement pointer of that
+other call, on its `DEF`, so it is used only for an `EVAL` in the arguments, where the expression pointer is in the
+`EVAL`'s string, and only if it is not on a `DEF`. Both BASIC II and BASIC IV behave alike. Like the `DATA` line, the
+caller is looked up as the error is raised, so editing the program before the error is read does not move it, and
+switched on after the error Debug says nothing of it.
 
 ## Resident integers
 
