@@ -50,9 +50,12 @@ statement BASIC is running. Both follow the program as it runs and stay put whil
 shows where the program had got to. It works on the Model B and the Master 128 alike.
 
 The panel says what the program is doing: running line N; waiting at line N for a key (`GET`, `INPUT` and the like),
-vsync (`*FX19`), the sound queue or the filing system (for ever, as Owlet has no disc in the drive); or stopped with an
+vsync (`*FX19`), the sound queue, Shift (paged mode, after `VDU 14`) or the filing system (for ever, as Owlet has no disc in the drive); or stopped with an
 error, such as **No such variable (ERR 26) at line N**, with the statement marked in red until the program runs again,
-which helps when the message isn't on the screen after `VDU 5` or a `CLS`. Escape is shown in amber, as people press
+which helps when the message isn't on the screen after `VDU 5` or a `CLS`. An error reading an item of `DATA` also
+says where the item is, as in **Too big (ERR 20) at line 50 reading DATA on line 40**; BASIC reports only the
+`READ`'s line, and so does an error in the arguments of a `PROC` or `FN`, which BASIC reports at the `DEF`, as in
+**Too big (ERR 20) at line 20 from FNX arguments at line 40**. Escape is shown in amber, as people press
 Escape on purpose. Under that, the panel lists the errors that `ON ERROR` handlers took, which are otherwise easy to
 miss.
 
@@ -109,7 +112,8 @@ is red.
   it, just after its last token where the line ends too soon (F8 puts the cursor there). A statement you type in
   front of a `:` or an `ELSE` (`FOR I=1 TO` in front of `:PRINT I:NEXT`), a condition you type in front of a `THEN`
   (`IF X AND` in front of ` THEN 100`) or a statement in front of a `)` the editor closed for you (`IF (X A`) is not
-  red either while the cursor is on its line; once the cursor leaves, it is red if it is still wrong.
+  red either while the cursor is on its line; once the cursor leaves, or you stop typing for three seconds, it is red if it
+  is still wrong.
 - **Hover over red text for the reason.** About half a second after you stop typing, red text gets an error squiggle,
   with BASIC's own message where Owlet knows it (`Mistake`, `Syntax error`, `No TO`, `Missing ,`...). F8 goes to the
   next one.

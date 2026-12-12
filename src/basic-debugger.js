@@ -22,6 +22,7 @@ const WaitedFor = {
     vsync: "vsync",
     "filing system": "the filing system",
     sound: "room in the sound queue",
+    "paged mode": "Shift (paged mode)",
 };
 
 function element(tag, className, text) {
@@ -50,16 +51,23 @@ const isStop = ({number, message}) => number === 0 && message === "STOP";
 
 const markFor = error => (error.number === EscapeError ? "quiet" : "error");
 
+const RelatedPhrases = {
+    DATA: ({number}) => `reading DATA on line ${number}`,
+    CALL: ({name, number}) => `from ${name} arguments at line ${number}`,
+};
+
+const relatedText = related => (related ? ` ${RelatedPhrases[related.kind](related)}` : "");
+
 function describeError(error, range) {
     const what = isStop(error) ? "STOP" : `${error.message} (ERR ${error.number})`;
     if (!error.line) return `${what} in a command typed at the prompt`;
-    const where = `at line ${error.line.number}${range ? "" : ", which has changed since the error"}`;
+    const where = `at line ${error.line.number}${relatedText(error.related)}${range ? "" : ", which has changed since the error"}`;
     return `${what} ${where}. The variables are as the program left them.`;
 }
 
 function describeHandled(error, range) {
     const where = error.line
-        ? ` at line ${error.line.number}${range ? "" : " (since changed)"}`
+        ? ` at line ${error.line.number}${relatedText(error.related)}${range ? "" : " (since changed)"}`
         : "";
     const times = error.count > 1 ? `, ${error.count} times` : "";
     const handler = error.handler === null ? "" : ` at line ${error.handler}`;

@@ -175,15 +175,26 @@ for (const kw of keywords) {
 // The character Owlet writes for a byte that is not text: its own code point where that is a visible character, else
 // the one 0x100 above it. That covers the control bytes, &7F-&9F, and &A0 and &AD, which would be a non-breaking space
 // and a soft hyphen (invisible, and trim() removes the first). BASIC and the bot keep only the low eight bits, so
-// either reads as the same byte.
+// either reads as the same byte. &0A is a raw newline in program text, where it would end the line, and U+010A where
+// `dataNewline` says the byte is data.
+const NewlineByte = 0x0a;
 const NoBreakSpaceByte = 0xa0;
 const SoftHyphenByte = 0xad;
-const needsOffset = byte =>
-    (byte < 32 && byte !== 10) ||
+const needsOffset = (byte, dataNewline) =>
+    (byte < 32 && (byte !== NewlineByte || dataNewline)) ||
     (byte >= 127 && byte < 160) ||
     byte === NoBreakSpaceByte ||
     byte === SoftHyphenByte;
-export const byteChar = byte => String.fromCodePoint(needsOffset(byte) ? byte + 0x100 : byte);
+export const owletChar = (byte, {dataNewline = false} = {}) =>
+    String.fromCodePoint(needsOffset(byte, dataNewline) ? byte + 0x100 : byte);
+export const byteChar = byte => owletChar(byte);
+
+// Program text from outside (the bot, a link, the clipboard) with each invisible character that is not a line break
+// replaced by the visible one `owletChar` writes for it.
+// eslint-disable-next-line no-control-regex
+const InvisibleCharacters = /[\x00-\x09\x0b-\x1f\x7f-\u00a0\u00ad]/g;
+export const owletText = text =>
+    text.replace(InvisibleCharacters, c => owletChar(c.charCodeAt(0), {dataNewline: true}));
 export const tokenChar = kw => byteChar(kw.token);
 
 // The last of AUTO DELETE LIST LOAD NEW OLD RENUMBER SAVE; BASIC IV's EDIT follows it.

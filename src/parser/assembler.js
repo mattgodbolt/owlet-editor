@@ -236,7 +236,8 @@ export class Assembler {
     }
 
     // Marks an operand that begins with a keyword spelled in full, straight after a mnemonic that takes one (STAPAGE,
-    // ASLTOP,X); a space after the mnemonic reads the keyword.
+    // ASLTOP,X, LDATOPX, LDAPAGE%); a space after the mnemonic reads the keyword, though what follows it may then be
+    // junk, as in LDA TOPX.
     keywordNamedOperand(first, mnemonic, operand, operandEnd) {
         const r = this.recogniser;
         const {text} = r.lexer;
@@ -248,11 +249,16 @@ export class Assembler {
         const spelling = text.slice(operand.start, keyword.end);
         if (spelling.endsWith(".") || spelling.length > operand.end - operand.start) return;
         const spaced = `${text.slice(0, operand.start)} ${text.slice(operand.start, operandEnd)}`;
-        if (!r.valid(spaced, first, operand.start)) return;
         const written = text.slice(first.start, operand.start);
+        const read = spelling === "TO" && text[keyword.end] === "P" ? "TOP" : spelling;
+        if (!r.valid(spaced, first, operand.start, false, true))
+            return void r.stricter(
+                operand,
+                `BASIC won't read ${read} as a keyword straight after ${written}, so ${operand.text} is a variable name that no program can define`,
+            );
         r.stricter(
             operand,
-            `BASIC won't read ${operand.text} as a keyword here without a space after ${written}`,
+            `BASIC won't read ${read} as a keyword here without a space after ${written}`,
             SpaceAfterMnemonicCode,
         );
     }

@@ -1,4 +1,5 @@
 import {expect, test} from "@playwright/test";
+import {installFakeClock} from "./fake-clock.js";
 
 const Program = '10 P."HELLO":F.I=1TO9:P.I:N.';
 
@@ -40,6 +41,14 @@ test.describe("Syntax colouring", () => {
         });
     }
 });
+
+const KeyGapMs = 40;
+
+const SyntaxMarkerDelayMs = 500;
+
+const IdleRecheckMs = 3000;
+
+const errorSquiggles = page => page.locator(".monaco-editor .squiggly-error");
 
 // vs-dark's colour for the "invalid" token type.
 const Red = "rgb(244, 71, 71)";
@@ -117,5 +126,96 @@ test.describe("A line being typed", () => {
             await page.keyboard.press("ArrowDown");
             await expect.poll(() => redOn(edited)).not.toEqual([]);
         }
+    });
+});
+
+// The program open with the fake clock installed and the cursor on the line with `visibleText`, the page's timers then
+// running only when the test says, so no runner is too slow for the delays after it.
+async function openWithPausedClock(page, baseURL, program, visibleText, key) {
+    await installFakeClock(page);
+    await page.route(
+        url => url.origin !== new URL(baseURL).origin,
+        route => route.fulfill({status: 204, body: ""}),
+    );
+    await page.goto(link(program));
+    const typed = line(page, visibleText);
+    await expect(typed).toBeVisible();
+    // The markers come about half a second after the program loads.
+    await page.waitForTimeout(1000);
+    await typed.click();
+    await page.keyboard.press(key);
+    await page.waitForTimeout(200);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    return typed;
+}
+
+// An unfinished line has an empty marker, with no squiggle to see, but it is in the problem count.
+const problemCount = page => page.locator("#problems");
+
+test.describe("A line being typed and then left alone", () => {
+    test("is read as it stands once it has been left alone for the idle delay", async ({
+        page,
+        baseURL,
+    }) => {
+        const typed = await openWithPausedClock(
+            page,
+            baseURL,
+            ":PRINT I:NEXT\nPRINT",
+            "NEXT",
+            "Home",
+        );
+        for (const key of "FOR I=1 TO") {
+            await page.keyboard.type(key);
+            await page.clock.runFor(KeyGapMs);
+        }
+        // Another key restarts the delay, so it is the time since the last edit that counts.
+        await page.clock.runFor(IdleRecheckMs - KeyGapMs - 1);
+        expect(await redOn(typed)).toEqual([]);
+        await expect(errorSquiggles(page)).toHaveCount(0);
+        await page.keyboard.type(" ");
+        await page.clock.runFor(IdleRecheckMs - 1);
+        expect(await redOn(typed)).toEqual([]);
+        await expect(errorSquiggles(page)).toHaveCount(0);
+        await page.clock.runFor(1);
+        // Monaco colours the line again in a timer of its own.
+        await page.clock.runFor(SyntaxMarkerDelayMs);
+        expect(await redOn(typed)).toEqual(["TO"]);
+        await expect(errorSquiggles(page)).not.toHaveCount(0);
+        // Moving off the line and back is no edit, so the line is still read as written.
+        await page.keyboard.press("ArrowDown");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        await page.keyboard.press("ArrowUp");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        expect(await redOn(typed)).toEqual(["TO"]);
+        await expect(errorSquiggles(page)).not.toHaveCount(0);
+        // The next edit is read as typing again until the next pause.
+        await page.keyboard.press("Backspace");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        expect(await redOn(typed)).toEqual([]);
+        await expect(errorSquiggles(page)).toHaveCount(0);
+    });
+
+    test("keeps a line that ends too soon marked when the cursor comes back to it", async ({
+        page,
+        baseURL,
+    }) => {
+        await openWithPausedClock(page, baseURL, "A=1\nB=1", "B=1", "End");
+        for (const key of ":FOR I=1 TO") {
+            await page.keyboard.type(key);
+            await page.clock.runFor(KeyGapMs);
+        }
+        await page.clock.runFor(IdleRecheckMs - KeyGapMs - 1);
+        await expect(problemCount(page)).toBeHidden();
+        await page.clock.runFor(1);
+        await expect(problemCount(page)).toBeVisible();
+        // Moving off the line and back is no edit, so the line is still read as written.
+        await page.keyboard.press("ArrowUp");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        await page.keyboard.press("ArrowDown");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        await expect(problemCount(page)).toBeVisible();
+        await page.keyboard.type(" ");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        await expect(problemCount(page)).toBeHidden();
     });
 });

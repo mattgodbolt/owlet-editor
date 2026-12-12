@@ -3,6 +3,7 @@ import {
     basicRom,
     ErrorBlockPointer,
     findLine,
+    firstStatement,
     holds,
     LanguageRomNumber,
     lineHolding,
@@ -31,6 +32,10 @@ const MissingToken = 0x8d;
 // The text BASIC runs on an error: an ON ERROR's, or after ON ERROR OFF and at the prompt, its own handler in its ROM.
 const ErrorHandler = 0x16;
 const StackPointer = 0x04;
+// BASIC moves what is on the 6502's stack to its own stack as a PROC or FN is called, so the newest call's frame is
+// always the last four bytes of page 1: the base of its caller's text pointer, then its offset, then the marker.
+const CallFrameBytes = 4;
+const CallFrameEnd = 0x200;
 const HandledErrorsKept = 8;
 const PlacesKept = 64;
 const RomStart = 0x8000;
@@ -38,11 +43,14 @@ const Colon = 0x3a;
 const Space = 0x20;
 const Return = 0x0d;
 const Quote = 0x22;
+const Equals = 0x3d;
 const tokenOf = word => keywords.find(({keyword}) => keyword === word).token;
 const ElseToken = tokenOf("ELSE");
 const ThenToken = tokenOf("THEN");
 const FnToken = tokenOf("FN");
 const DefToken = tokenOf("DEF");
+const ReadToken = tokenOf("READ");
+const DataToken = tokenOf("DATA");
 const IfToken = tokenOf("IF");
 const ProcToken = tokenOf("PROC");
 const RepeatToken = tokenOf("REPEAT");
@@ -53,6 +61,15 @@ const DefaultPrintFormat = "&0000090A";
 // than the OS takes over an interrupt, which can come between them.
 const PointerWritingCycles = 32;
 const InterruptCycles = 4000;
+const VduStatus = 0xd0;
+const PagedModeBit = 0x04;
+const StackPage = 0x100;
+// Per OS (OS 1.20, MOS 3.20; US OS and MOS 0.10 unchecked): the return address of the JSR to the MOS's foreground Shift
+// poll, which stays on the stack for the whole wait however the PC moves between the poll and interrupts.
+const PagedWaitReturns = {
+    B: 0xcb10,
+    Master: 0xc8cb,
+};
 const ResidentFirstByte = 0x400;
 const ResidentLastByte = 0x46b;
 const ResidentBytes = 4;
@@ -115,7 +132,10 @@ const inProgram = high => high !== InputBufferPage && high < RomStart >> 8;
 function errorOffset(peek, line, {statement, expression, inEval}) {
     if (!holds(line, statement)) return null;
     const text = line.start + LineHeaderBytes;
-    const ahead = inEval || (holds(line, expression) && expression >= statement);
+    // BASIC's expression pointer is the caller's while it takes the arguments, so it is not ahead whatever it is in.
+    const ahead =
+        !endsDefinition(peek, line, statement) &&
+        (inEval || (holds(line, expression) && expression >= statement));
     let end = statement;
     while (peek(end) === Space && end > text) --end;
     const code = end < text ? null : peek(end);
@@ -174,11 +194,109 @@ function statementEnds(peek, line) {
     return found;
 }
 
+/**
+ * Whether `address` is the end of the name and parameters of a DEF that is followed by nothing but the colon or return
+ * that ends it, or the = of a FN, which is where BASIC's text pointer is while it takes the arguments of a call. A
+ * statement straight after the parameters (`DEFPROCp(a)X=1`) leaves it there too, so is not told from them.
+ */
+function endsDefinition(peek, line, address) {
+    const offset = address - line.start - LineHeaderBytes;
+    if (!holds(line, address) || peek(statementStart(peek, line, offset)) !== DefToken)
+        return false;
+    if (!statementEnds(peek, line).includes(address)) return false;
+    let next = address + 1;
+    while (peek(next) === Space) ++next;
+    return [Colon, Return, Equals].includes(peek(next));
+}
+
 /** Which statement of `line`, as statementEnds tells them, holds the byte `offset` into its text, or null for null. */
 function part(peek, line, offset) {
     if (offset === null) return null;
     const at = line.start + LineHeaderBytes + offset;
     return statementEnds(peek, line).findIndex(end => at <= end);
+}
+
+/** The address of the first byte of the statement of `line` that holds `offset` into its text, past spaces and an ELSE. */
+function statementStart(peek, line, offset) {
+    const ends = statementEnds(peek, line);
+    const index = part(peek, line, offset);
+    let at = index > 0 ? ends[index - 1] + 1 : line.start + LineHeaderBytes;
+    while (peek(at) === Space) ++at;
+    if (peek(at) === ElseToken) {
+        ++at;
+        while (peek(at) === Space) ++at;
+    }
+    return at;
+}
+
+/** Whether `address` is in a DATA statement of `line`: BASIC only finds one at the start of a line, and it runs to the end. */
+function inData(peek, line, address) {
+    const start = firstStatement(peek, line);
+    return peek(start) === DataToken && address >= start;
+}
+
+/** The name of the PROC or FN that the DEF at `at` defines, as FNname or PROCname, or null if it is not a DEF of one. */
+function definedName(peek, at, end) {
+    let next = at + 1;
+    while (peek(next) === Space) ++next;
+    const token = peek(next);
+    if (token !== ProcToken && token !== FnToken) return null;
+    let name = token === ProcToken ? "PROC" : "FN";
+    while (++next < end && isNameCharacter(peek(next))) name += String.fromCharCode(peek(next));
+    return name;
+}
+
+/**
+ * Where the text pointer of the caller of the call in progress was, which is the statement the call is in, or null
+ * when no call is in progress. It is not the call itself when that is in an expression, and is the DEF of the call
+ * outside it when the call is in the arguments of another.
+ */
+function callerOf(peek) {
+    const frame = CallFrameEnd - CallFrameBytes;
+    const [high, low, offset, marker] = [0, 1, 2, 3].map(index => peek(frame + index));
+    if (marker !== FnToken && marker !== ProcToken) return null;
+    return ((high << 8) | low) + offset - 1;
+}
+
+/**
+ * The kinds of other line an error can be about, each with how to tell from the address `at` BASIC's workspace held
+ * when it was raised whether it is: a function of the program's lines and of the statement the error was raised in,
+ * giving the line number to show, or null. BASIC's own record of these is reset by the time its error handler runs.
+ */
+const RelatedKinds = {
+    // Reading an item of DATA leaves the expression pointer on the item. BASIC's DATA pointer (&1C) is of no use: it is
+    // on the end of the item before, and is only moved on when the item has been read. An error in READ's own
+    // expression leaves the expression pointer in the READ.
+    DATA(peek, page, line, offset, at) {
+        if (peek(statementStart(peek, line, offset)) !== ReadToken) return null;
+        const found = lineHolding(peek, page, at);
+        return found && inData(peek, found, at) ? {number: found.number} : null;
+    },
+    // BASIC reads the DEF of a PROC or FN while it takes the arguments of the call, so an error in them, but not in the
+    // body, is in a statement that starts with the DEF. The expression pointer is on the argument being read, in the
+    // caller's line, unless it is in an EVAL.
+    CALL(peek, page, line, offset, at) {
+        const start = statementStart(peek, line, offset);
+        const name = peek(start) === DefToken ? definedName(peek, start, line.end) : null;
+        const found = name && at !== null ? lineHolding(peek, page, at) : null;
+        const inCaller =
+            found &&
+            peek(statementStart(peek, found, at - found.start - LineHeaderBytes)) !== DefToken;
+        return inCaller ? {number: found.number, name} : null;
+    },
+};
+
+/**
+ * The other line `raised` was about, as {kind, number}, or null: the addresses it noted that might be in another line,
+ * as {kind, at}, are tried in turn. `line` is the line of the statement it was raised in, with `offset` into its text.
+ */
+function relatedLine(peek, page, line, offset, {related}) {
+    if (offset === null) return null;
+    for (const {kind, at} of related) {
+        const found = RelatedKinds[kind](peek, page, line, offset, at);
+        if (found) return {kind, ...found};
+    }
+    return null;
 }
 
 /**
@@ -216,21 +334,20 @@ class HandledErrors {
      * key has the statement of the line (see statementEnds) rather than the offset.
      */
     place(peek, raised, handler) {
-        const at = `${raised.statement} ${raised.expression} ${raised.inEval} ${handler}`;
+        const at = `${raised.statement} ${raised.expression} ${raised.inEval} ${raised.caller} ${handler}`;
         const known = this.places.get(at);
         if (known) return known;
         const {page} = readPointers(peek);
         const found = lineHolding(peek, page, raised.statement);
-        const line = found && {
-            number: found.number,
-            bytes: lineBytes(peek, found),
-            offset: errorOffset(peek, found, raised),
-        };
+        const offset = found && errorOffset(peek, found, raised);
+        const line = found && {number: found.number, bytes: lineBytes(peek, found), offset};
+        const related = found && relatedLine(peek, page, found, offset, raised);
         const handlerLine = lineHolding(peek, page, handler)?.number ?? null;
         const where = {
             line,
+            related,
             handler: handlerLine,
-            key: `${line?.number} ${line && part(peek, found, line.offset)} ${handlerLine}`,
+            key: `${line?.number} ${line && part(peek, found, line.offset)} ${handlerLine} ${related?.number}`,
         };
         if (this.places.size >= PlacesKept) this.places.clear();
         this.places.set(at, where);
@@ -240,6 +357,16 @@ class HandledErrors {
     latestFirst() {
         return [...this.kept.values()].reverse();
     }
+}
+
+/** The wait for Shift that paged mode (`VDU 14`) makes the MOS do after each screenful, or null. */
+function pagedWait(cpu) {
+    const peek = address => cpu.peekmemAsLanguage(address);
+    if (!(peek(VduStatus) & PagedModeBit)) return null;
+    const waiting = PagedWaitReturns[cpu.model.isMaster ? "Master" : "B"];
+    for (let at = cpu.s + 1; at < 0xff; ++at)
+        if (word(peek, StackPage + at) === waiting) return {kind: "paged mode", keyword: null};
+    return null;
 }
 
 export class BasicWatch {
@@ -330,10 +457,20 @@ export class BasicWatch {
     noteError(peek, block) {
         const {reading: statement, expression, himem} = readPointers(peek);
         const inEval = expression >= word(peek, StackPointer) && expression < himem;
-        this.raised = {statement, expression, inEval, inProgram: this.programLast};
+        const caller = callerOf(peek);
+        const related = [
+            {kind: "DATA", at: expression},
+            {kind: "CALL", at: expression},
+            {kind: "CALL", at: caller},
+        ];
+        this.raised = {statement, expression, inEval, inProgram: this.programLast, caller, related};
         const number = peek(block);
         const handler = word(peek, ErrorHandler);
-        if (number === 0 || inRom(handler)) return;
+        if (number === 0 || inRom(handler)) {
+            // Resolved now, as the program may be edited before the error is read.
+            this.raised.placed = this.handled.place(peek, this.raised, handler);
+            return;
+        }
         this.handled.note(peek, {
             number,
             bytes: messageBytes(peek, block),
@@ -435,7 +572,7 @@ export class BasicWatch {
                 bytes: lineBytes(peek, line),
                 offset: reading - line.start - LineHeaderBytes,
             },
-            wait: line && this.waitFor(readWait(cpu, line, keywords), stalled),
+            wait: line && this.waitFor(pagedWait(cpu) ?? readWait(cpu, line, keywords), stalled),
             error: line ? null : this.errorAtPrompt(peek, page, keywords),
             handled: this.handledErrors(keywords),
             residents: writtenResidentIntegers(readResidentIntegers(peek), this.written),
@@ -488,8 +625,9 @@ export class BasicWatch {
     /**
      * At the prompt, the error the program last stopped with, which is kept until a statement of the program runs
      * again (as RUN, GOTO or a PROC typed at the prompt make one, and LIST does not), or else an
-     * error in a command typed at the prompt while it is the last thing BASIC did: {number, message, line}, the line
-     * being as the running one is, with a null offset where the statement is not known, or null at the prompt.
+     * error in a command typed at the prompt while it is the last thing BASIC did: {number, message, line, related}, the
+     * line being as the running one is, with a null offset where the statement is not known, and related being
+     * relatedLine's, or null at the prompt.
      */
     errorAtPrompt(peek, page, keywords) {
         const error = readReportedError(peek, keywords);
@@ -499,26 +637,37 @@ export class BasicWatch {
         if (!inProgram) return this.stopped ?? {...shown, line: null};
         const found = findLine(peek, page, lineNumber);
         const offset = found && this.raised ? errorOffset(peek, found, this.raised) : null;
+        const placed = this.raised?.placed;
+        const related =
+            placed?.line?.number === lineNumber
+                ? placed.related
+                : offset === null
+                  ? null
+                  : relatedLine(peek, page, found, offset, this.raised);
         this.stopped = {
             ...shown,
             line: {number: lineNumber, bytes: found ? lineBytes(peek, found) : [], offset},
+            related,
         };
         return this.stopped;
     }
 
     /**
      * The errors ON ERROR handlers have taken since the program last started, as {total, errors}: the number taken,
-     * and the last few different ones, the latest first, each {number, message, line, handler, count}, the line and
-     * handler being as HandledErrors.place gives them and the count the times it was raised.
+     * and the last few different ones, the latest first, each {number, message, line, related, handler, count}, the
+     * line, related and handler being as HandledErrors.place gives them and the count the times it was raised.
      */
     handledErrors(keywords) {
-        const errors = this.handled.latestFirst().map(({number, bytes, line, handler, count}) => ({
-            number,
-            message: spelt(bytes, keywords),
-            line,
-            handler,
-            count,
-        }));
+        const errors = this.handled
+            .latestFirst()
+            .map(({number, bytes, line, related, handler, count}) => ({
+                number,
+                message: spelt(bytes, keywords),
+                line,
+                related,
+                handler,
+                count,
+            }));
         return {total: this.handled.total, errors};
     }
 }

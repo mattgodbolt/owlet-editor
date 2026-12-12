@@ -34,6 +34,10 @@ const HiddenErrorProgram = [
 ].join("\n");
 const HiddenErrorStatus =
     "Division by zero (ERR 18) at line 100. The variables are as the program left them.";
+// Stops with an error in an item of DATA, which BASIC reports at the READ.
+const DataErrorProgram = ["10 READ X,Y", "20 END", "30 DATA 1", "40 DATA &y"].join("\n");
+// Stops with an error in the arguments of a call, which BASIC reports at the DEF.
+const CallErrorProgram = ["10 X=FNX(1E11)", "20 END", "30 DEFFNX(X%)=1"].join("\n");
 // Stops with an error the first time it runs, and ends at once the next.
 const OnceErrorProgram = ["IF A%=0 THEN A%=1:PRINT 1/0", "END"].join("\n");
 // Waits a second before it stops with an error, so that a run can be seen before it.
@@ -55,6 +59,8 @@ const ByHandler = "taken by the ON ERROR at line 20";
 const KeyProgram = ["10 G=GET", "20 INPUT X", "30 END"].join("\n");
 // Reads the keyboard many times a frame without waiting for it.
 const PollingProgram = "10 REPEAT:K=INKEY(0):UNTIL FALSE";
+// Fills a screen in paged mode (VDU 14), after which the MOS waits for Shift.
+const PagedProgram = "10 VDU14:FOR L=1 TO 50:PRINT L:NEXT";
 const VsyncProgram = ["10 REPEAT", "20 *FX19", "30 UNTIL FALSE"].join("\n");
 
 const Machines = [
@@ -455,6 +461,32 @@ for (const {name, state} of Machines) {
             });
         }
 
+        test("an error in an item of DATA says which line it is in", async ({page, baseURL}) => {
+            const problems = await open(page, baseURL, DataErrorProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            // BASIC II spells it "Bad HEX" and BASIC IV "Bad Hex".
+            await expect(status(page)).toHaveText(
+                /^Bad hex \(ERR 28\) at line 10 reading DATA on line 40\. The variables/i,
+            );
+            await expect.poll(() => markedText(page, "error")).toBe("READ X,Y");
+            expect(problems).toEqual([]);
+        });
+
+        test("an error in the arguments of a call says which line made it", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, CallErrorProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            await expect(status(page)).toHaveText(
+                /^Too big \(ERR 20\) at line 30 from FNX arguments at line 10\. The variables/,
+            );
+            await expect.poll(() => markedText(page, "error")).toBe("DEFFNX(X%)");
+            expect(problems).toEqual([]);
+        });
+
         test("the panel carries an error the screen does not show", async ({page, baseURL}) => {
             const problems = await open(page, baseURL, HiddenErrorProgram, state);
             await debugButton(page).click();
@@ -658,6 +690,22 @@ for (const {name, state} of Machines) {
             await settle(page);
             await settle(page);
             expect((await recorded(page)).statuses).toEqual(["Running line 10"]);
+            expect(problems).toEqual([]);
+        });
+
+        test("a program that has filled a screen in paged mode says it waits for Shift, until Shift is pressed", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, PagedProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            await expect(status(page)).toHaveText("Waiting for Shift (paged mode) at line 10");
+            await page.locator("#screen").click();
+            await page.keyboard.down("Shift");
+            await expect(status(page)).not.toHaveText(/Waiting for Shift/);
+            await expect(status(page)).toHaveText("At BASIC's prompt");
+            await page.keyboard.up("Shift");
             expect(problems).toEqual([]);
         });
 

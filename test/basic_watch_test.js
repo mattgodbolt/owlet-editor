@@ -859,6 +859,324 @@ describe("BasicWatch errors", () => {
                 });
             });
 
+            // `data` is the line number of the DATA item the error was in, or null where the error is not in one.
+            it.each([
+                {
+                    // BASIC's DATA pointer is still at the end of line 20 when it fails on the item in line 30.
+                    name: "an item on a later line than the one before it",
+                    lines: ["REM", "DATA 42", "DATA 1E11", "READ X,X%"],
+                    error: [20, "Too big", 40],
+                    data: 30,
+                },
+                {
+                    name: "an item that is not a hex number",
+                    lines: ["READ X", "END", "DATA &y"],
+                    error: [28, machine === "B" ? "Bad HEX" : "Bad Hex", 10],
+                    data: 30,
+                },
+                {
+                    name: "an empty string for a number",
+                    lines: ["READ X", "END", 'DATA ""'],
+                    error: [6, "Type mismatch", 10],
+                    data: 30,
+                },
+                {
+                    name: "a variable that does not exist",
+                    lines: ["READ X", "END", "DATA NOSUCHVARIABLE"],
+                    error: [26, "No such variable", 10],
+                    data: 30,
+                },
+                {
+                    name: "a string that is not closed",
+                    lines: ["READ X$", "END", 'DATA "'],
+                    error: [9, 'Missing "', 10],
+                    data: 30,
+                },
+                {
+                    name: "the second item of a statement",
+                    lines: ["DATA 1,&y", "READ X,Y"],
+                    error: [28, machine === "B" ? "Bad HEX" : "Bad Hex", 20],
+                    data: 10,
+                },
+                {
+                    name: "an item after RESTORE",
+                    lines: ["DATA 1", "DATA &y", "RESTORE 20", "READ X"],
+                    error: [28, machine === "B" ? "Bad HEX" : "Bad Hex", 40],
+                    data: 20,
+                },
+                {
+                    // BASIC only finds a DATA at the start of a line.
+                    name: "a DATA after a colon, which BASIC does not find",
+                    lines: ["REM", "READ X:DATA &y"],
+                    error: [42, "Out of DATA", 20],
+                    data: null,
+                },
+                {
+                    name: "an item read by a READ after ELSE, in a procedure",
+                    lines: [
+                        "PROCr",
+                        "END",
+                        "DEF PROCr",
+                        "IF 0 THEN ENDPROC ELSE READ X%",
+                        "ENDPROC",
+                        "DATA 1E11",
+                    ],
+                    error: [20, "Too big", 40],
+                    data: 60,
+                },
+                {
+                    name: "no more DATA",
+                    lines: ["DATA 42", "READ A,B"],
+                    error: [42, "Out of DATA", 20],
+                    data: null,
+                },
+                {
+                    name: "RESTORE to a line with no DATA",
+                    lines: ["DATA 42", "RESTORE 30", "READ A", "REM no DATA here"],
+                    error: [42, "Out of DATA", 30],
+                    data: null,
+                },
+                {
+                    name: "READ's own expression, with DATA waiting",
+                    lines: ["DIM A(10)", "DATA 1,2", "READ X", "READ A(11)"],
+                    error: [15, "Subscript", 40],
+                    data: null,
+                },
+                {
+                    name: "READ's own expression, after RESTORE",
+                    lines: ["DIM A(10)", "DATA 1", "RESTORE 20", "READ A(SQR-1)"],
+                    error: [21, "-ve root", 40],
+                    data: null,
+                },
+                {
+                    name: "a statement that is not a READ, after a READ of DATA",
+                    lines: ["READ X", "ENDPROC", "DATA 1"],
+                    error: [13, "No PROC", 20],
+                    data: null,
+                },
+            ])("shows the DATA line of an error reading $name", async ({lines, error, data}) => {
+                const [number, message, line] = error;
+                const booted = await bootedMachine(machine);
+                const watch = new BasicWatch();
+                watch.read(booted.cpu);
+                await run(booted, lines);
+                const {error: shown} = watch.read(booted.cpu);
+                expect({
+                    number: shown.number,
+                    message: shown.message,
+                    line: shown.line.number,
+                }).toEqual({
+                    number,
+                    message,
+                    line,
+                });
+                expect(shown.related).toEqual(data === null ? null : {kind: "DATA", number: data});
+            });
+
+            it("shows the DATA line of an error an ON ERROR took", async () => {
+                const lines = [
+                    "ON ERROR GOTO 100",
+                    "DATA 1",
+                    "DATA &y",
+                    "READ X,Y",
+                    "END",
+                    "100END",
+                ];
+                const {booted, watch} = await runWatched(machine, lines);
+                const [taken] = watch.read(booted.cpu).handled.errors;
+                expect({line: taken.line.number, related: taken.related}).toEqual({
+                    line: 40,
+                    related: {kind: "DATA", number: 30},
+                });
+            });
+
+            // The arguments that give an error in every case of mattgodbolt/owlet-editor#409, called as P.FNX(...) on line 20
+            // of a program whose DEFFNX(X%) is on line 40, as [arguments, error number].
+            const CallsWithErrors = [
+                ["1E11", 20],
+                ["2^99", 20],
+                ["SQRTRUE", 21],
+                ["ASN2", 21],
+                ["LN-1", 22],
+                ["LOG-1", 22],
+                ["", 26],
+                ["1-", 26],
+                ["SIN1E11", 23],
+                ["EXP99", 24],
+                ["A(1)", 14],
+                ["FNX", 31],
+                ["&y", 28],
+                ["BGET#0", 222],
+                ["1/0", 18],
+                ["$40", 8],
+                ['OPENIN"XXXXXXXXXXXX"', 204],
+                ['MID$("")', 5],
+                ['EVAL"(1"', 27],
+                ['EVAL"LEN"""', 9],
+                ['EVAL"1="""""', 6],
+                ['STRING$(128,"X")+STRING$(128,"X")', 19],
+            ];
+            // `call` is the line number of the call an error in the arguments was in, and the name of what it called, or
+            // null where the error is not in the arguments of a call.
+            it.each([
+                ...CallsWithErrors.map(([call, number]) => ({
+                    name: `P.FNX(${call})`,
+                    lines: ["REM", `P.FNX(${call})`, "END", "DEFFNX(X%)=1"],
+                    error: [number, 40],
+                    call: [20, "FNX"],
+                })),
+                {
+                    name: "a PROC",
+                    lines: ["PROCx(1E11)", "END", "DEFPROCx(X%)", "ENDPROC"],
+                    error: [20, 30],
+                    call: [10, "PROCx"],
+                },
+                {
+                    name: "a FN in the arguments of another, which BASIC reads with its caller's DEF",
+                    lines: ["X=FNa(FNb(1E11))", "END", "DEFFNa(a%)=1", "DEFFNb(b%)=1"],
+                    error: [20, 40],
+                    call: [10, "FNb"],
+                },
+                {
+                    name: "a FN in the arguments of a PROC",
+                    lines: ["PROCa(FNb(1E11))", "END", "DEFPROCa(a%)", "ENDPROC", "DEFFNb(b%)=1"],
+                    error: [20, 50],
+                    call: [10, "FNb"],
+                },
+                {
+                    name: "the same FN in its own arguments",
+                    lines: ["X=FNx(FNx(1E11))", "END", "DEFFNx(a%)=1"],
+                    error: [20, 30],
+                    call: [10, "FNx"],
+                },
+                {
+                    name: "a call in the body of another",
+                    lines: [
+                        "PROCa(1)",
+                        "END",
+                        "DEFPROCa(a%)",
+                        "PROCb(1E11)",
+                        "ENDPROC",
+                        "DEFPROCb(b%)",
+                    ],
+                    error: [20, 60],
+                    call: [40, "PROCb"],
+                },
+                {
+                    name: "a call in a GOSUB in loops, with an earlier call that was fine",
+                    lines: [
+                        "PROCb(1)",
+                        "FORI%=1TO2:REPEAT:GOSUB 100:UNTIL1:NEXT",
+                        "END",
+                        "DEFPROCb(b%):ENDPROC",
+                        "100PROCb(1E11)",
+                        "RETURN",
+                    ],
+                    error: [20, 40],
+                    call: [100, "PROCb"],
+                },
+                {
+                    name: "a call in a recursive DEF's own line",
+                    lines: ["DEFFNx(a%)=FNx(a%-1E11)", "PRINTFNx(1)"],
+                    error: [20, 10],
+                    call: [10, "FNx"],
+                },
+                {
+                    name: "an EVAL in the arguments, where BASIC has only the statement of the call",
+                    lines: ["X=FNx(1)", "END", 'DEFFNx(a%)=EVAL"FNy(1E11)"', "DEFFNy(b%)=1"],
+                    error: [20, 40],
+                    call: [30, "FNy"],
+                },
+                {
+                    name: "an EVAL in the arguments of a call in the arguments of another, which BASIC does not say",
+                    lines: ['X=FNa(FNb(EVAL"(1"))', "END", "DEFFNa(a%)=1", "DEFFNb(b%)=1"],
+                    error: [27, 40],
+                    call: null,
+                },
+                {
+                    name: "an error in the body of a PROC",
+                    lines: ["PROCx(1)", "END", "DEFPROCx(X%)", "PRINT 1/0", "ENDPROC"],
+                    error: [18, 40],
+                    call: null,
+                },
+                {
+                    name: "an error in the body of a FN",
+                    lines: ["PRINTFNy(-1)", "END", "DEFFNy(Y)=SQRY"],
+                    error: [21, 30],
+                    call: null,
+                },
+                {
+                    name: "an error in the body of a FN, called in an expression",
+                    lines: ["X=1+FNy(1)", "END", "DEFFNy(Y)=1/0:REM"],
+                    error: [18, 30],
+                    call: null,
+                },
+                {
+                    name: "a FN that is not defined",
+                    lines: ["P.FNX(FNY)", "END", "DEFFNX(X%)=1"],
+                    error: [29, 30],
+                    call: null,
+                },
+            ])(
+                "shows the line of the call for an error in the arguments of $name",
+                async ({lines, error, call}) => {
+                    const [number, line] = error;
+                    const booted = await bootedMachine(machine);
+                    const watch = new BasicWatch();
+                    watch.read(booted.cpu);
+                    await run(booted, lines);
+                    const {error: shown} = watch.read(booted.cpu);
+                    expect({number: shown.number, line: shown.line.number}).toEqual({number, line});
+                    expect(shown.related).toEqual(
+                        call && {kind: "CALL", number: call[0], name: call[1]},
+                    );
+                },
+            );
+
+            it("shows the line of the call for each error an ON ERROR took in the arguments of a call", async () => {
+                const lines = [
+                    "ON ERROR N%=N%+1:ON N% GOTO 30,40",
+                    "X=FNx(1E11)",
+                    "Y=FNx(1E11)",
+                    "END",
+                    "DEFFNx(a%)=1",
+                ];
+                const {booted, watch} = await runWatched(machine, lines);
+                const {errors} = watch.read(booted.cpu).handled;
+                expect(errors.map(({line, related}) => [line.number, related])).toEqual([
+                    [50, {kind: "CALL", number: 30, name: "FNx"}],
+                    [50, {kind: "CALL", number: 20, name: "FNx"}],
+                ]);
+            });
+
+            it("keeps the line of the call when the program is edited before the error is read", async () => {
+                const booted = await bootedMachine(machine);
+                const watch = new BasicWatch();
+                watch.read(booted.cpu);
+                await run(booted, ["GOTO 40", "END", "DEFFNx(a%)=1", "X=FNx(1E11)", "REM"]);
+                await booted.testMachine.type(`35REM ${"x".repeat(40)}`);
+                await booted.testMachine.runFor(CyclesPerRun);
+                const {error} = watch.read(booted.cpu);
+                expect({line: error.line.number, related: error.related}).toEqual({
+                    line: 30,
+                    related: {kind: "CALL", number: 40, name: "FNx"},
+                });
+            });
+
+            it("does not show a call typed at the prompt", async () => {
+                const booted = await bootedMachine(machine);
+                const watch = new BasicWatch();
+                watch.read(booted.cpu);
+                await run(booted, ["END", "DEFFNx(a%)=1"]);
+                await booted.testMachine.type("PRINT FNx(1E11)");
+                await booted.testMachine.runFor(CyclesPerRun);
+                expect(watch.read(booted.cpu).error).toEqual({
+                    number: 20,
+                    message: "Too big",
+                    line: null,
+                });
+            });
+
             it("marks the line of an error raised before it started watching", async () => {
                 const booted = await bootedMachine(machine);
                 const lines = ["X=1:PRINT 1/0:Y=2"];
@@ -869,6 +1187,16 @@ describe("BasicWatch errors", () => {
                     message: "Division by zero",
                     line: 10,
                     marked: "X=1:PRINT 1/0:Y=2",
+                });
+            });
+
+            it("does not know the DATA line of an error raised before it started watching", async () => {
+                const booted = await bootedMachine(machine);
+                await run(booted, ["READ X", "END", "DATA &y"]);
+                const {error} = new BasicWatch().read(booted.cpu);
+                expect({line: error.line.number, related: error.related}).toEqual({
+                    line: 10,
+                    related: null,
                 });
             });
         });
@@ -1517,6 +1845,61 @@ describe("BasicWatch waits", () => {
                 booted.testMachine.restore(saved);
                 watch.restart();
                 expect(watch.read(booted.cpu)).toMatchObject({line: {number: 10}, wait: null});
+            });
+
+            it.each([
+                ["V.14:F.L=1TO50:P.L:N."],
+                ['MODE4:VDU19,1,2;0:P.TAB(14,10)"HELLO":F.L=1TO50:P.L:N.'],
+            ])("says %s waits for Shift once paged mode has filled a screen", async line => {
+                const {booted, watch} = await watching(machine, [line]);
+                const reads = (await framesRead(booted, watch, 80)).slice(30);
+                expect(new Set(reads.map(read => JSON.stringify(waitShown(read))))).toEqual(
+                    new Set([JSON.stringify({line: 10, kind: "paged mode", keyword: null})]),
+                );
+            });
+
+            it("says paged mode with room left on the screen is running, not waiting", async () => {
+                const {booted, watch} = await watching(machine, [
+                    "VDU14:PRINT 1",
+                    "REPEAT:A=INKEY(0):UNTIL FALSE",
+                ]);
+                const reads = (await framesRead(booted, watch, 50)).slice(5);
+                expect(reads.filter(({wait}) => wait)).toEqual([]);
+            });
+
+            it("says the program waits for Shift when the watch starts in the middle of the wait", async () => {
+                const booted = await bootedMachine(machine);
+                installBasic(
+                    tokeniserFor(booted.tokenisers, booted.cpu.model).tokenise(
+                        "VDU14:FOR L=1 TO 50:PRINT L:NEXT",
+                    ),
+                    {
+                        readByte: address => booted.testMachine.readbyte(address),
+                        writeByte: (address, value) => booted.testMachine.writebyte(address, value),
+                    },
+                );
+                await booted.testMachine.type("RUN");
+                await booted.testMachine.runFor(CyclesPerRun * 5);
+                const watch = new BasicWatch();
+                const reads = await framesRead(booted, watch, 10);
+                expect(reads[0].wait).toBeNull();
+                expect(reads.slice(2).map(({wait}) => wait?.kind)).toEqual(
+                    Array(8).fill("paged mode"),
+                );
+            });
+
+            it("stops saying the program waits for Shift once Shift is pressed", async () => {
+                const {booted, watch} = await watching(machine, ["V.14:F.L=1TO50:P.L:N."]);
+                expect((await framesRead(booted, watch, 40)).at(-1).wait).toMatchObject({
+                    kind: "paged mode",
+                });
+                booted.testMachine.keyDown("ShiftLeft");
+                await booted.testMachine.runFor(KeyHeldCycles);
+                const moved = (await framesRead(booted, watch, 3)).map(
+                    ({wait}) => wait?.kind ?? null,
+                );
+                booted.testMachine.keyUp("ShiftLeft");
+                expect(moved).toContain(null);
             });
 
             it.each([
