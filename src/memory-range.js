@@ -14,6 +14,7 @@ import {
 } from "jsbeeb/src/paging";
 import {screenMemory} from "./disc-export";
 import {evaluate, ExpressionError} from "./memory-expression";
+import {owletChar} from "./tokens";
 
 export const ProgramView = PagedView;
 export const AddressSpace = 0x10000;
@@ -108,17 +109,11 @@ export const screenIsShadow = (cpu, {start, end}) =>
     end >= screenMemory(cpu).base;
 
 /**
- * The text the clipboard gets for `bytes`: each as the character BBC BASIC shows it as, which for the control codes and
- * 127 to 160 is the one 256 higher, as Owlet takes program text.
+ * The text the clipboard gets for `bytes`: each as the character BBC BASIC shows it as, which for the bytes Owlet
+ * cannot show as themselves is the one 256 higher (`owletChar`), including &0A, as it is data here.
  */
-export function clipboardText(bytes) {
-    let text = "";
-    for (const byte of bytes)
-        text += String.fromCodePoint(
-            byte < 32 || (byte >= 127 && byte < 161) ? byte + 0x100 : byte,
-        );
-    return text;
-}
+export const clipboardText = bytes =>
+    Array.from(bytes, byte => owletChar(byte, {dataNewline: true})).join("");
 
 function evaluateIn(what, text, context) {
     try {

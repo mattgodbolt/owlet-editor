@@ -23,10 +23,11 @@
 // 319.json. A row already in the table keeps its verdict, and gets the source if it has none.
 import fs from "fs";
 import {createRom, SyntaxErrors} from "./rom.mjs";
+import {owletChar} from "../../src/tokens.js";
 import {allNames, isSource, nameForSource, readTable, rowSource, writeTable} from "./tables.mjs";
 
 const hex = bytes => bytes.map(b => b.toString(16).padStart(2, "0")).join(" ");
-const owletRawByte = b => (b < 0x20 || (b >= 0x7f && b < 0xa0) ? b + 0x100 : b);
+const owletRawByte = b => owletChar(b, {dataNewline: true}).charCodeAt(0);
 const fromHex = text => {
     const digits = text.trim().split(/\s+/);
     if (!digits.every(digit => /^[0-9a-f]{2}$/i.test(digit)))
