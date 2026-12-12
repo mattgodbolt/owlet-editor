@@ -79,8 +79,9 @@ class MachineAudio {
 }
 
 class ScreenResizer {
-    constructor(screen) {
-        this.screen = screen;
+    constructor(parent) {
+        this.parent = parent;
+        const {screen} = this;
         const origHeight = screen.height();
         const origWidth = screen.width();
         this.desiredAspectRatio = origWidth / origHeight;
@@ -89,16 +90,20 @@ class ScreenResizer {
         // The height at the bottom of the parent that a panel under the screen takes.
         this.reserved = 0;
         this.observer = new ResizeObserver(() => this.resizeScreen());
-        this.observer.observe(this.screen.parent()[0]);
+        this.observer.observe(this.parent[0]);
         this.resizeScreen();
+    }
+
+    get screen() {
+        return this.parent.find(".screen");
     }
 
     resizeScreen() {
         const InnerBorder = 0;
-        let width = Math.max(this.minWidth, this.screen.parent().innerWidth() - InnerBorder);
+        let width = Math.max(this.minWidth, this.parent.innerWidth() - InnerBorder);
         let height = Math.max(
             this.minHeight,
-            this.screen.parent().innerHeight() - InnerBorder - this.reserved,
+            this.parent.innerHeight() - InnerBorder - this.reserved,
         );
         if (width / height <= this.desiredAspectRatio) {
             height = width / this.desiredAspectRatio;
@@ -112,15 +117,14 @@ class ScreenResizer {
 export class Emulator {
     constructor(root) {
         this.root = root;
-        const screen = this.root.find(".screen");
-        this.screen = screen[0];
+        const screenParent = this.root.find(".screen").parent();
         // The latest whole frame's machine, the part of it the screen shows, and where the displayed area is in it.
         this.painted = null;
         this.beamShown = false;
         // The machine and cycle the beam was last painted at, so that a paused machine is not painted again.
         this.beamPaintedAt = null;
         this.emuStatus = document.getElementById("emu_status");
-        this.resizer = new ScreenResizer(screen);
+        this.resizer = new ScreenResizer(screenParent);
         this.loopStart = 60680000;
         this.loopLength = 6000000 + 320000;
         this.state = null;
@@ -145,10 +149,10 @@ export class Emulator {
         // Added to the cycles the machine has run, for one given the state of another that had run for longer.
         this.cyclesBefore = 0;
 
-        screen.mousemove(event => this.mouseMove(event));
-        screen.mouseleave(() => this.mouseLeave());
+        screenParent.on("mousemove", ".screen", event => this.mouseMove(event));
+        screenParent.on("mouseleave", ".screen", () => this.mouseLeave());
         // Ahead of the machine, which listens on the screen itself.
-        screen.parent()[0].addEventListener("keydown", event => this.keyDown(event), true);
+        screenParent[0].addEventListener("keydown", event => this.keyDown(event), true);
         setInterval(this.timer.bind(this), 1000);
         // Called on each animation frame, while something watches the machine.
         this.onFrame = null;
@@ -178,6 +182,11 @@ export class Emulator {
         return true;
     }
 
+    /** The screen's canvas, looked up as jsbeeb puts a copy in its place if WebGL fails having claimed it. */
+    get screen() {
+        return this.root.find(".screen")[0];
+    }
+
     get hasGxr() {
         // The GXR ROM is the Model B's; the Master's graphics extension is a different ROM, which Owlet does not have.
         return this.useGxr && !this.model.isMaster;
@@ -204,7 +213,7 @@ export class Emulator {
                     // Alt and a number types a character on some keyboards (# on a UK Mac), and is no shortcut here.
                     keepShortcuts: ".screen",
                 },
-                display: {crop: Crop},
+                display: {crop: Crop, replaceCanvas: true},
                 sound: {discNoise: false},
             });
             this.beeb?.destroy();
