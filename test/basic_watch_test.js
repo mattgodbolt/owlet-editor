@@ -859,6 +859,137 @@ describe("BasicWatch errors", () => {
                 });
             });
 
+            // `data` is the line number of the DATA item the error was in, or null where the error is not in one.
+            it.each([
+                {
+                    // BASIC's DATA pointer is still at the end of line 20 when it fails on the item in line 30.
+                    name: "an item on a later line than the one before it",
+                    lines: ["REM", "DATA 42", "DATA 1E11", "READ X,X%"],
+                    error: [20, "Too big", 40],
+                    data: 30,
+                },
+                {
+                    name: "an item that is not a hex number",
+                    lines: ["READ X", "END", "DATA &y"],
+                    error: [28, machine === "B" ? "Bad HEX" : "Bad Hex", 10],
+                    data: 30,
+                },
+                {
+                    name: "an empty string for a number",
+                    lines: ["READ X", "END", 'DATA ""'],
+                    error: [6, "Type mismatch", 10],
+                    data: 30,
+                },
+                {
+                    name: "a variable that does not exist",
+                    lines: ["READ X", "END", "DATA NOSUCHVARIABLE"],
+                    error: [26, "No such variable", 10],
+                    data: 30,
+                },
+                {
+                    name: "a string that is not closed",
+                    lines: ["READ X$", "END", 'DATA "'],
+                    error: [9, 'Missing "', 10],
+                    data: 30,
+                },
+                {
+                    name: "the second item of a statement",
+                    lines: ["DATA 1,&y", "READ X,Y"],
+                    error: [28, machine === "B" ? "Bad HEX" : "Bad Hex", 20],
+                    data: 10,
+                },
+                {
+                    name: "an item after RESTORE",
+                    lines: ["DATA 1", "DATA &y", "RESTORE 20", "READ X"],
+                    error: [28, machine === "B" ? "Bad HEX" : "Bad Hex", 40],
+                    data: 20,
+                },
+                {
+                    // BASIC only finds a DATA at the start of a line.
+                    name: "a DATA after a colon, which BASIC does not find",
+                    lines: ["REM", "READ X:DATA &y"],
+                    error: [42, "Out of DATA", 20],
+                    data: null,
+                },
+                {
+                    name: "an item read by a READ after ELSE, in a procedure",
+                    lines: [
+                        "PROCr",
+                        "END",
+                        "DEF PROCr",
+                        "IF 0 THEN ENDPROC ELSE READ X%",
+                        "ENDPROC",
+                        "DATA 1E11",
+                    ],
+                    error: [20, "Too big", 40],
+                    data: 60,
+                },
+                {
+                    name: "no more DATA",
+                    lines: ["DATA 42", "READ A,B"],
+                    error: [42, "Out of DATA", 20],
+                    data: null,
+                },
+                {
+                    name: "RESTORE to a line with no DATA",
+                    lines: ["DATA 42", "RESTORE 30", "READ A", "REM no DATA here"],
+                    error: [42, "Out of DATA", 30],
+                    data: null,
+                },
+                {
+                    name: "READ's own expression, with DATA waiting",
+                    lines: ["DIM A(10)", "DATA 1,2", "READ X", "READ A(11)"],
+                    error: [15, "Subscript", 40],
+                    data: null,
+                },
+                {
+                    name: "READ's own expression, after RESTORE",
+                    lines: ["DIM A(10)", "DATA 1", "RESTORE 20", "READ A(SQR-1)"],
+                    error: [21, "-ve root", 40],
+                    data: null,
+                },
+                {
+                    name: "a statement that is not a READ, after a READ of DATA",
+                    lines: ["READ X", "ENDPROC", "DATA 1"],
+                    error: [13, "No PROC", 20],
+                    data: null,
+                },
+            ])("shows the DATA line of an error reading $name", async ({lines, error, data}) => {
+                const [number, message, line] = error;
+                const booted = await bootedMachine(machine);
+                const watch = new BasicWatch();
+                watch.read(booted.cpu);
+                await run(booted, lines);
+                const {error: shown} = watch.read(booted.cpu);
+                expect({
+                    number: shown.number,
+                    message: shown.message,
+                    line: shown.line.number,
+                }).toEqual({
+                    number,
+                    message,
+                    line,
+                });
+                expect(shown.related).toEqual(data === null ? null : {kind: "DATA", number: data});
+            });
+
+            it("shows the DATA line of an error an ON ERROR took", async () => {
+                const lines = [
+                    "ON ERROR GOTO 100",
+                    "DATA 1",
+                    "DATA &y",
+                    "READ X,Y",
+                    "END",
+                    "100END",
+                ];
+                const {booted, watch} = await runWatched(machine, lines);
+                const [taken] = watch.read(booted.cpu).handled.errors;
+                expect({line: taken.line.number, related: taken.related}).toEqual({
+                    line: 40,
+                    related: {kind: "DATA", number: 30},
+                });
+            });
+
             it("marks the line of an error raised before it started watching", async () => {
                 const booted = await bootedMachine(machine);
                 const lines = ["X=1:PRINT 1/0:Y=2"];
@@ -869,6 +1000,16 @@ describe("BasicWatch errors", () => {
                     message: "Division by zero",
                     line: 10,
                     marked: "X=1:PRINT 1/0:Y=2",
+                });
+            });
+
+            it("does not know the DATA line of an error raised before it started watching", async () => {
+                const booted = await bootedMachine(machine);
+                await run(booted, ["READ X", "END", "DATA &y"]);
+                const {error} = new BasicWatch().read(booted.cpu);
+                expect({line: error.line.number, related: error.related}).toEqual({
+                    line: 10,
+                    related: null,
                 });
             });
         });

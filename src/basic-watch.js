@@ -3,6 +3,7 @@ import {
     basicRom,
     ErrorBlockPointer,
     findLine,
+    firstStatement,
     holds,
     LanguageRomNumber,
     lineHolding,
@@ -43,6 +44,8 @@ const ElseToken = tokenOf("ELSE");
 const ThenToken = tokenOf("THEN");
 const FnToken = tokenOf("FN");
 const DefToken = tokenOf("DEF");
+const ReadToken = tokenOf("READ");
+const DataToken = tokenOf("DATA");
 const IfToken = tokenOf("IF");
 const ProcToken = tokenOf("PROC");
 const RepeatToken = tokenOf("REPEAT");
@@ -181,6 +184,54 @@ function part(peek, line, offset) {
     return statementEnds(peek, line).findIndex(end => at <= end);
 }
 
+/** The address of the first byte of the statement of `line` that holds `offset` into its text, past spaces and an ELSE. */
+function statementStart(peek, line, offset) {
+    const ends = statementEnds(peek, line);
+    const index = part(peek, line, offset);
+    let at = index > 0 ? ends[index - 1] + 1 : line.start + LineHeaderBytes;
+    while (peek(at) === Space) ++at;
+    if (peek(at) === ElseToken) {
+        ++at;
+        while (peek(at) === Space) ++at;
+    }
+    return at;
+}
+
+/** Whether `address` is in a DATA statement of `line`: BASIC only finds one at the start of a line, and it runs to the end. */
+function inData(peek, line, address) {
+    const start = firstStatement(peek, line);
+    return peek(start) === DataToken && address >= start;
+}
+
+/**
+ * The kinds of other line an error can be about, each with how to tell from the address `at` BASIC's workspace held
+ * when it was raised whether it is: a function of the program's lines and of the statement the error was raised in,
+ * giving the line number to show, or null. BASIC's own record of these is reset by the time its error handler runs.
+ */
+const RelatedKinds = {
+    // Reading an item of DATA leaves the expression pointer on the item. BASIC's DATA pointer (&1C) is of no use: it is
+    // on the end of the item before, and is only moved on when the item has been read. An error in READ's own
+    // expression leaves the expression pointer in the READ.
+    DATA(peek, page, line, offset, at) {
+        if (peek(statementStart(peek, line, offset)) !== ReadToken) return null;
+        const found = lineHolding(peek, page, at);
+        return found && inData(peek, found, at) ? found.number : null;
+    },
+};
+
+/**
+ * The other line `raised` was about, as {kind, number}, or null: the addresses it noted that might be in another line,
+ * as {kind, at}, are tried in turn. `line` is the line of the statement it was raised in, with `offset` into its text.
+ */
+function relatedLine(peek, page, line, offset, {related}) {
+    if (offset === null) return null;
+    for (const {kind, at} of related) {
+        const number = RelatedKinds[kind](peek, page, line, offset, at);
+        if (number !== null) return {kind, number};
+    }
+    return null;
+}
+
 /**
  * The errors ON ERROR handlers have taken: the last few different ones, each kept once with the number of times it was
  * raised, the latest last; and the number taken in all. Where each was raised is worked out once for each place, as
@@ -221,16 +272,15 @@ class HandledErrors {
         if (known) return known;
         const {page} = readPointers(peek);
         const found = lineHolding(peek, page, raised.statement);
-        const line = found && {
-            number: found.number,
-            bytes: lineBytes(peek, found),
-            offset: errorOffset(peek, found, raised),
-        };
+        const offset = found && errorOffset(peek, found, raised);
+        const line = found && {number: found.number, bytes: lineBytes(peek, found), offset};
+        const related = found && relatedLine(peek, page, found, offset, raised);
         const handlerLine = lineHolding(peek, page, handler)?.number ?? null;
         const where = {
             line,
+            related,
             handler: handlerLine,
-            key: `${line?.number} ${line && part(peek, found, line.offset)} ${handlerLine}`,
+            key: `${line?.number} ${line && part(peek, found, line.offset)} ${handlerLine} ${related?.number}`,
         };
         if (this.places.size >= PlacesKept) this.places.clear();
         this.places.set(at, where);
@@ -330,7 +380,8 @@ export class BasicWatch {
     noteError(peek, block) {
         const {reading: statement, expression, himem} = readPointers(peek);
         const inEval = expression >= word(peek, StackPointer) && expression < himem;
-        this.raised = {statement, expression, inEval, inProgram: this.programLast};
+        const related = [{kind: "DATA", at: expression}];
+        this.raised = {statement, expression, inEval, inProgram: this.programLast, related};
         const number = peek(block);
         const handler = word(peek, ErrorHandler);
         if (number === 0 || inRom(handler)) return;
@@ -488,8 +539,9 @@ export class BasicWatch {
     /**
      * At the prompt, the error the program last stopped with, which is kept until a statement of the program runs
      * again (as RUN, GOTO or a PROC typed at the prompt make one, and LIST does not), or else an
-     * error in a command typed at the prompt while it is the last thing BASIC did: {number, message, line}, the line
-     * being as the running one is, with a null offset where the statement is not known, or null at the prompt.
+     * error in a command typed at the prompt while it is the last thing BASIC did: {number, message, line, related}, the
+     * line being as the running one is, with a null offset where the statement is not known, and related being
+     * relatedLine's, or null at the prompt.
      */
     errorAtPrompt(peek, page, keywords) {
         const error = readReportedError(peek, keywords);
@@ -499,26 +551,32 @@ export class BasicWatch {
         if (!inProgram) return this.stopped ?? {...shown, line: null};
         const found = findLine(peek, page, lineNumber);
         const offset = found && this.raised ? errorOffset(peek, found, this.raised) : null;
+        const related =
+            offset === null ? null : relatedLine(peek, page, found, offset, this.raised);
         this.stopped = {
             ...shown,
             line: {number: lineNumber, bytes: found ? lineBytes(peek, found) : [], offset},
+            related,
         };
         return this.stopped;
     }
 
     /**
      * The errors ON ERROR handlers have taken since the program last started, as {total, errors}: the number taken,
-     * and the last few different ones, the latest first, each {number, message, line, handler, count}, the line and
-     * handler being as HandledErrors.place gives them and the count the times it was raised.
+     * and the last few different ones, the latest first, each {number, message, line, related, handler, count}, the
+     * line, related and handler being as HandledErrors.place gives them and the count the times it was raised.
      */
     handledErrors(keywords) {
-        const errors = this.handled.latestFirst().map(({number, bytes, line, handler, count}) => ({
-            number,
-            message: spelt(bytes, keywords),
-            line,
-            handler,
-            count,
-        }));
+        const errors = this.handled
+            .latestFirst()
+            .map(({number, bytes, line, related, handler, count}) => ({
+                number,
+                message: spelt(bytes, keywords),
+                line,
+                related,
+                handler,
+                count,
+            }));
         return {total: this.handled.total, errors};
     }
 }

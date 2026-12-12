@@ -50,16 +50,21 @@ const isStop = ({number, message}) => number === 0 && message === "STOP";
 
 const markFor = error => (error.number === EscapeError ? "quiet" : "error");
 
+const RelatedPhrases = {DATA: "reading DATA"};
+
+const relatedText = related =>
+    related ? ` ${RelatedPhrases[related.kind]} on line ${related.number}` : "";
+
 function describeError(error, range) {
     const what = isStop(error) ? "STOP" : `${error.message} (ERR ${error.number})`;
     if (!error.line) return `${what} in a command typed at the prompt`;
-    const where = `at line ${error.line.number}${range ? "" : ", which has changed since the error"}`;
+    const where = `at line ${error.line.number}${relatedText(error.related)}${range ? "" : ", which has changed since the error"}`;
     return `${what} ${where}. The variables are as the program left them.`;
 }
 
 function describeHandled(error, range) {
     const where = error.line
-        ? ` at line ${error.line.number}${range ? "" : " (since changed)"}`
+        ? ` at line ${error.line.number}${relatedText(error.related)}${range ? "" : " (since changed)"}`
         : "";
     const times = error.count > 1 ? `, ${error.count} times` : "";
     const handler = error.handler === null ? "" : ` at line ${error.handler}`;
