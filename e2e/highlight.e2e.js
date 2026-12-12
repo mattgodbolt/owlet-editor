@@ -1,4 +1,5 @@
 import {expect, test} from "@playwright/test";
+import {installFakeClock} from "./fake-clock.js";
 
 const Program = '10 P."HELLO":F.I=1TO9:P.I:N.';
 
@@ -40,6 +41,14 @@ test.describe("Syntax colouring", () => {
         });
     }
 });
+
+const KeyGapMs = 40;
+
+const SyntaxMarkerDelayMs = 500;
+
+const IdleRecheckMs = 3000;
+
+const errorSquiggles = page => page.locator(".monaco-editor .squiggly-error");
 
 // vs-dark's colour for the "invalid" token type.
 const Red = "rgb(244, 71, 71)";
@@ -117,5 +126,50 @@ test.describe("A line being typed", () => {
             await page.keyboard.press("ArrowDown");
             await expect.poll(() => redOn(edited)).not.toEqual([]);
         }
+    });
+});
+
+test.describe("A line being typed and then left alone", () => {
+    test("is read as it stands once it has been left alone for the idle delay", async ({
+        page,
+        baseURL,
+    }) => {
+        await installFakeClock(page);
+        await page.route(
+            url => url.origin !== new URL(baseURL).origin,
+            route => route.fulfill({status: 204, body: ""}),
+        );
+        await page.goto(link(":PRINT I:NEXT\nPRINT"));
+        const typed = line(page, "NEXT");
+        await expect(typed).toBeVisible();
+        // The markers come about half a second after the program loads.
+        await page.waitForTimeout(1000);
+        await typed.click();
+        await page.keyboard.press("Home");
+        await page.waitForTimeout(200);
+        // From here the page's timers run only when the test says, so no runner is too slow for the delays below.
+        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+        for (const key of "FOR I=1 TO") {
+            await page.keyboard.type(key);
+            await page.clock.runFor(KeyGapMs);
+        }
+        // Another key restarts the delay, so it is the time since the last edit that counts.
+        await page.clock.runFor(IdleRecheckMs - KeyGapMs - 1);
+        expect(await redOn(typed)).toEqual([]);
+        await expect(errorSquiggles(page)).toHaveCount(0);
+        await page.keyboard.type(" ");
+        await page.clock.runFor(IdleRecheckMs - 1);
+        expect(await redOn(typed)).toEqual([]);
+        await expect(errorSquiggles(page)).toHaveCount(0);
+        await page.clock.runFor(1);
+        // Monaco colours the line again in a timer of its own.
+        await page.clock.runFor(SyntaxMarkerDelayMs);
+        expect(await redOn(typed)).toEqual(["TO"]);
+        await expect(errorSquiggles(page)).not.toHaveCount(0);
+        // The cursor never left the line, and the next edit is read as typing again until the next pause.
+        await page.keyboard.press("Backspace");
+        await page.clock.runFor(SyntaxMarkerDelayMs + 100);
+        expect(await redOn(typed)).toEqual([]);
+        await expect(errorSquiggles(page)).toHaveCount(0);
     });
 });

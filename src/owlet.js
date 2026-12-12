@@ -58,6 +58,7 @@ import {describeBuild} from "./version";
 const TweetMaximum = 500;
 const StateVersion = 1;
 const SyntaxMarkerDelayMs = 500;
+const IdleRecheckMs = 3000;
 
 function defaultLineNumber(line) {
     return line * 10;
@@ -276,29 +277,34 @@ export class OwletEditor {
     updateSyntaxMarkers() {
         clearTimeout(this.syntaxTimer);
         this.syntaxTimer = setTimeout(() => this.showSyntaxMarkers(), SyntaxMarkerDelayMs);
+        clearTimeout(this.idleTimer);
+        this.idleTimer = setTimeout(() => this.recheckWhenIdle(), IdleRecheckMs);
     }
 
-    showSyntaxMarkers() {
+    // After IdleRecheckMs without an edit the line is read as it stands, as if the cursor had left it.
+    recheckWhenIdle() {
+        this.typingEdited = false;
+        this.typingPoint = null;
+        setTypingPoint(this.editor.getModel(), null);
+        this.showSyntaxMarkers(true);
+    }
+
+    showSyntaxMarkers(idle = false) {
         clearTimeout(this.syntaxTimer);
         this.syntaxTimer = null;
         const model = this.editor.getModel();
         this.syntaxCursorLine = this.editor.getPosition().lineNumber;
+        const cursorLine = idle ? 0 : this.syntaxCursorLine;
         const text = model.getValue();
         const {lineNumber, column} = this.typingPoint ?? {};
-        const typingAt = lineNumber === this.syntaxCursorLine ? column : null;
+        const typingAt = lineNumber === cursorLine ? column : null;
         // The line the problem widget is open on keeps its marker, or the widget would be taken for one whose problem has gone.
         const shownLine = markerWidgetLine(this.editor);
-        const syntax = getSyntaxMarkers(
-            text,
-            this.dialect,
-            this.syntaxCursorLine,
-            typingAt,
-            shownLine,
-        );
+        const syntax = getSyntaxMarkers(text, this.dialect, cursorLine, typingAt, shownLine);
         const lineNumbers = getLineNumberMarkers(
             text,
             this.dialect,
-            shownLine === this.syntaxCursorLine ? 0 : this.syntaxCursorLine,
+            shownLine === cursorLine ? 0 : cursorLine,
         );
         monacoEditor.setModelMarkers(model, "syntax", withoutCodes(syntax));
         monacoEditor.setModelMarkers(model, "lineNumbers", lineNumbers);
