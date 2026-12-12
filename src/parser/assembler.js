@@ -220,7 +220,7 @@ export class Assembler {
 
     // The message for the junk after an accumulator operand, where the operand and the junk together are one that
     // BASIC would take for LDA (A2, A%/0, AB(1), A(1), A?1, A+1, A,X): the program may mean it as an address, so it says
-    // what BASIC reads instead and has no fix. Null where the junk is no operand, which is probably a comment missing
+    // what BASIC reads instead, advises a rename and has no fix. Null where the junk is no operand, which is probably a comment missing
     // its \.
     accumulatorJunk(first, mnemonic, operand, junk) {
         const r = this.recogniser;
@@ -232,7 +232,7 @@ export class Assembler {
             text.slice(0, first.start) + "LDA" + text.slice(first.start + mnemonic.length, end);
         if (!r.valid(asLda, first, operand.start, true)) return null;
         const written = text.slice(operand.start, end);
-        return `${this.rules.accumulatorRule}, and ignores the rest: this is ${mnemonic} A, not ${mnemonic} ${written}`;
+        return `${this.rules.accumulatorRule}, and ignores the rest: this is ${mnemonic} A, not ${mnemonic} ${written}; if an address was meant, rename the variable to start with another letter`;
     }
 
     // Marks an operand that begins with a keyword spelled in full, straight after a mnemonic that takes one (STAPAGE,
