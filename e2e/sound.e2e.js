@@ -46,3 +46,40 @@ test("the sound turns on, and fetches nothing that the build leaves out", async 
     await expect(page.locator("#sound")).toHaveAccessibleName("Sound on");
     expect(missing).toEqual([]);
 });
+
+test("the sound button is coloured by its state", async ({page, baseURL}) => {
+    await page.route(
+        url => url.origin !== new URL(baseURL).origin,
+        route => route.abort(),
+    );
+    await page.goto("/");
+    await page.waitForFunction(() => window.theEmulator?.ready);
+    const colours = locator =>
+        locator.evaluate(element => {
+            const {backgroundColor, color} = getComputedStyle(element);
+            return {backgroundColor, color};
+        });
+    const sound = page.locator("#sound");
+    const setState = async state => {
+        await page.evaluate(state => window.theEmulator.sound.setState(state), state);
+        await expect(sound).toHaveAttribute("data-state", state);
+        // The mouse over a button must not be what is being measured.
+        await page.mouse.move(0, 0);
+        return colours(sound);
+    };
+
+    const ordinary = await colours(page.locator("#debug"));
+    await page.locator("#debug").click();
+    await expect(page.locator("#debug")).toHaveAttribute("aria-pressed", "true");
+    const debugOn = await colours(page.locator("#debug"));
+    expect(debugOn.backgroundColor).not.toBe(ordinary.backgroundColor);
+
+    expect(await setState("off")).toEqual(ordinary);
+    expect(await setState("on")).toEqual(debugOn);
+    const unavailable = await setState("unavailable");
+    expect(unavailable.backgroundColor).not.toBe(ordinary.backgroundColor);
+    expect(unavailable.backgroundColor).not.toBe(debugOn.backgroundColor);
+    expect(unavailable.color).toBe(ordinary.color);
+    await setState("armed");
+    await expect(sound).toHaveCSS("animation-name", "soundPrompt");
+});

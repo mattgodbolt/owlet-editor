@@ -12,6 +12,7 @@
   --color-button-text: #fff;
   --color-highlight: #4a6a30;
   --color-status: #8cb860;
+  --color-unavailable: #9a5200;
   --button-highlight: #6f2020;
   --button-blue: #00536f;
 }
@@ -231,6 +232,14 @@ canvas.screen-overlay {
     .sound-icon-off {
       display: none;
     }
+  }
+
+  &[data-state="on"] {
+    background-color: var(--color-highlight);
+  }
+
+  &[data-state="unavailable"] {
+    background-color: var(--color-unavailable);
   }
 
   &[data-state="armed"] {
