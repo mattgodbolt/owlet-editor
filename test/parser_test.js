@@ -50,7 +50,7 @@ describe("Lexer", () => {
 
 // Lines BASIC II rejects that the recogniser does not mark: false-valids are measured, not gated (see
 // docs/highlighting.md). A "(" after a space can belong to a FN or PROC call or not, depending on its DEF.
-const KnownGaps = ["X=FNf (1)", "PROCp (1)", 'LIST IF "a"'];
+const KnownGaps = ["X=FNf (1)", "PROCp (1)"];
 
 // Lines BASIC II runs that are marked on purpose (see docs/rom-deviations.md): anything but a comment after a complete
 // assembler instruction, a character in a mnemonic that is not a letter but that BASIC reads as one, an operand that
@@ -1272,9 +1272,8 @@ describe.each([
     const problemCount = text => readLines(text, dialect)[0].problems.length;
     const spellings = rows => [...new Set(rows.map(kw => kw.keyword))].sort();
 
-    // The statements read as far as their end of line with no rule: AUTO to SAVE are commands for the prompt, which
-    // a program that runs into one stops at, and DATA and REM are text.
-    const WithoutRule = ["AUTO", "DATA", "DELETE", "LIST", "LOAD", "REM", "RENUMBER", "SAVE"];
+    // The statements read as far as their end of line with no rule: DATA and REM are text.
+    const WithoutRule = ["DATA", "REM"];
     // The words that are neither a value nor a statement, each with text that BASIC reads it after.
     const ReadInsideStatement = {
         ERROR: "ON ",

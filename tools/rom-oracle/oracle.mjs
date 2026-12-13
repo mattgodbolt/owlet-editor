@@ -64,7 +64,7 @@ async function romVerdicts(texts) {
         const start = Date.now();
         for (const text of missing) {
             cache[text] = runnable(text)
-                ? {...(await rom.run(text)), tokens: await rom.tokenise(text)}
+                ? {...(await rom.judge(text)), tokens: await rom.tokenise(text)}
                 : {timeout: true, tokens: null};
         }
         rom.destroy();

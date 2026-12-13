@@ -61,7 +61,7 @@ const table = `${tokens ? "tokens" : "verdicts"}${master ? "-master" : ""}`;
 async function record(rom, text) {
     if (tokens) return [text, hex(await rom.tokenise(text))];
     if (/^\s*\d/.test(text)) return null;
-    const verdict = await (text.startsWith("[") ? rom.assemble(text) : rom.run(text));
+    const verdict = await (text.startsWith("[") ? rom.assemble(text) : rom.judge(text));
     if (verdict.timeout) return null;
     if (verdict.error === null)
         return verdict.bytes === undefined ? [text, "ok"] : [text, "ok", hex(verdict.bytes)];

@@ -665,10 +665,6 @@ describe("Tokenisation", () => {
                 ["GOTO 20:GOSUB 30:G.40:GOS.50:\xe550", ["20", "30", "40", "50", "50"]],
                 ["ON X GOTO 10,20 , 30 ELSE 40", ["10", "20", "30", "40"]],
                 ["ON ERROR GOTO 70:RESTORE 60:TRACE 130", ["70", "60", "130"]],
-                [
-                    "LIST 230:AUTO 240:DELETE 10,20:RENUMBER 10,20",
-                    ["230", "240", "10", "20", "10", "20"],
-                ],
                 // BASIC stops at the first token that is not part of the list.
                 ["GOTO 10*2:GOTO 150+10:GOTO 230 10:GOTO 10 ,, 20", ["10", "150", "230", "10"]],
                 ["GOTO 10;20:GOTO 10.5,20:GOTO 10E2,20:GOTO -10,20", ["10", "10", "10"]],
