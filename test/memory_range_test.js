@@ -213,7 +213,7 @@ describe("Shadow RAM on the Master", () => {
 });
 
 describe("Warning that the screen is in shadow RAM", () => {
-    // A real video, as TestMachine has none: the mode's screen memory comes from its IC32 wrap and CRTC start.
+    // The mode's screen memory comes from its IC32 wrap and CRTC start.
     async function shown(machine, mode) {
         const session = new MachineSession(machine);
         await session.initialise();

@@ -428,6 +428,7 @@ export class Emulator {
     }
 
     keyDown(event) {
+        if (!event.target.closest(".screen")) return;
         // A keypad Home, with Num Lock off, is "Numpad7" by code but "Home" by key.
         if (
             this.running &&
