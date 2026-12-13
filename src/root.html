@@ -1,7 +1,7 @@
 <div class="top-level-wrapper">
     <div class="header">
         <div  class="logo">
-            <img alt="Owlet logo" src="/assets/images/logo.png" height="100%" id="logo"/>
+            <img alt="Owlet logo" src="/assets/images/logo.png" id="logo"/>
         </div>  
     </div>
  
@@ -16,7 +16,7 @@
     </div>
     <div class="toolbar" id="emu_toolbar">
         <button data-action="emulator" id="screen-button" aria-label="Pause the emulator" title="View emulator (ctrl-enter)">
-            <div data-action="emulator" id="play-pause"></div>
+            <span data-action="emulator" id="play-pause"></span>
         </button>
         <button data-action="examples" id="examples-button" title="Load examples">Examples</button>
         <button data-action="about" id="about-button" title="About OwletEditor">About</button>
@@ -24,10 +24,10 @@
     </div>
     <div class="code-editor" id="editor"></div>
     <div class="emulator" id="emulator">
-        <canvas class="screen" height="512px" id="screen" width="640px" tabindex="1"></canvas>
+        <canvas class="screen" height="512" id="screen" width="640" tabindex="1"></canvas>
         <canvas class="screen-overlay" id="vdu-overlay" aria-hidden="true" hidden></canvas>
         <div id="about" class="text-light">
-            <img alt="Owlet logo" src="/assets/images/owlet.png" width="10%"/>
+            <img alt="Owlet logo" src="/assets/images/owlet.png" class="about-logo"/>
             <h3>Owlet Editor</h3>
             <p>A simple, modern editor for retro coding in BBC BASIC (1981) inspired by <a
                     href="https://www.bbcmicrobot.com">BBC Micro Bot</a></p>
@@ -39,7 +39,7 @@
                 community.</p>
             <p>Version: <span id="version"></span></p>
             <p>&nbsp;</p>
-            <p><img alt="BBC Micro bot logo" src="/assets/images/monster.png" width="16px"/> Check out the <a href="https://www.bbcmicrobot.com">BBC Micro Bot gallery </a></p>
+            <p><img alt="BBC Micro bot logo" src="/assets/images/monster.png" class="bot-logo"/> Check out the <a href="https://www.bbcmicrobot.com">BBC Micro Bot gallery </a></p>
 
         </div>
         <div id="reference"></div>
@@ -59,9 +59,10 @@
         </div>
         <div id="examples">
             <div class="template example" style="cursor: pointer;">
-                <img class="thumb" height="100%"
-                     src="https://www.bbcmicrobot.com/screenshots/1255647509902495746.png" style="flex:25%;"></img>
+                <img class="thumb"
+                     alt="" src="https://www.bbcmicrobot.com/screenshots/1255647509902495746.png" style="flex:25%;">
                 <div style="flex:75%;">
+                    <!-- [html-validate-disable-next empty-heading -- the example's name is filled in by addExample] -->
                     <h2><a class="name"></a>
                     </h2>
                     <div class="description"></div>
@@ -92,12 +93,12 @@
         <div id="emu_status"></div>
         <div id="coords"></div>
     </div>
-    <div class="kudos"><a href="#" id="like"></a></div>
+    <div class="kudos"><span id="like"></span></div>
     <div id="mobile" class="text-light">
 
         <h3>About the Owlet BBC BASIC editor</h3>
         <p>Owlet is a simple, modern editor for retro coding in BBC BASIC (1981) inspired by <a
-                href="https://www.bbcmicrobot.com">BBC Micro Bot</p>
+                href="https://www.bbcmicrobot.com">BBC Micro Bot</a></p>
         <p>Created by <a href="https://www.dompajak.com">Dominic Pajak</a> and
             <a href="https://hachyderm.io/@mattgodbolt">Matt Godbolt</a> based on the <a href="https://bbc.godbolt.org">JSBeeb</a> emulator and Monaco editor.
             Contribute source and submit issues on <a href="https://github.com/mattgodbolt/owlet-editor">GitHub</a>.
@@ -105,7 +106,7 @@
         <p>With thanks to the Bitshifters Collective, Kweepa, P_Malin, Rheolism, and the whole BBC Micro bot
             community.</p>
         <p>&nbsp;</p>
-        <p><img alt="BBC Micro bot logo" src="/assets/images/monster.png" width="16px"/> Check out the <a href="https://www.bbcmicrobot.com">BBC Micro Bot gallery </a></p>
+        <p><img alt="BBC Micro bot logo" src="/assets/images/monster.png" class="bot-logo"/> Check out the <a href="https://www.bbcmicrobot.com">BBC Micro Bot gallery </a></p>
     </div>
 </div>
 
