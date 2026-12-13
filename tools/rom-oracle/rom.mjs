@@ -174,12 +174,11 @@ export async function createRom(model = "B-DFS1.2") {
         return [...session.readMemory(page + 4, length - 4)];
     };
     // The verdict a program would get: a statement that starts with a command (AUTO to EDIT) is only a command at the
-    // prompt, so it is run as a line of a program, and anything else at the prompt.
+    // prompt, so it is run as a line of a program, and anything else at the prompt. One too long to be a program line
+    // (and so to tell which it is) is {timeout: true}, as for any statement the ROM cannot judge.
     const judge = async text => {
-        const first =
-            text.length < MaxLineLength
-                ? (await tokenise(text)).find(byte => byte !== Space)
-                : undefined;
+        if (text.length >= MaxLineLength) return {timeout: true};
+        const first = (await tokenise(text)).find(byte => byte !== Space);
         const isCommand = first >= FirstStatementToken && first <= lastCommand;
         return isCommand ? runAsLine(text) : run(text);
     };
