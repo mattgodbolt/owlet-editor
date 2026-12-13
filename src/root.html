@@ -16,7 +16,7 @@
     </div>
     <div class="toolbar" id="emu_toolbar">
         <button data-action="emulator" id="screen-button" aria-label="Pause the emulator" title="View emulator (ctrl-enter)">
-            <span data-action="emulator" id="play-pause"></span>
+            <span data-action="emulator" id="play-pause"><span class="pause-icon">&#10074;&#10074;</span><i class="fa-solid fa-play play-icon"></i></span>
         </button>
         <button data-action="examples" id="examples-button" title="Load examples">Examples</button>
         <button data-action="about" id="about-button" title="About OwletEditor">About</button>
@@ -81,7 +81,7 @@
     </div>
     <div class="footer" id="emu_footer">
         <button data-action="sound" id="sound" data-state="off" aria-label="Sound off" title="Turn sound on">
-            <i class="fa-solid fa-volume-xmark sound-icon-off"></i><i class="fa-solid fa-volume-high sound-icon-on"></i>
+            <i class="fa-solid fa-fw fa-volume-xmark sound-icon-off"></i><i class="fa-solid fa-fw fa-volume-high sound-icon-on"></i>
             <span id="sound-label">Sound off</span>
         </button>
         <button data-action="debug" id="debug" aria-pressed="false" aria-label="Debug BASIC" title="Show BASIC's variables under the screen, and the statement it is running in the editor">
