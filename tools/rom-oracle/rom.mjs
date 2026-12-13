@@ -3,7 +3,7 @@
 // Each statement starts from the same snapshot, taken at the prompt after the prelude, so none can affect another.
 // Lines are handed to BASIC by a WORDV handler in RAM rather than typed, which is what makes this fast.
 import {MachineSession} from "jsbeeb/machine-session";
-import {keywords} from "../../src/tokens.js";
+import {FirstStatementToken, keywords, LastCommandToken} from "../../src/tokens.js";
 
 const SupportProgram = [
     "10 END",
@@ -55,8 +55,8 @@ const ResidentIntegers = 0x400;
 const TimeoutSecs = 0.3;
 const MaxInputs = 3;
 
-const FirstCommandToken = 0xc6;
-const LastCommandToken = 0xce;
+// BASIC IV's EDIT is the token after the last of BASIC II's commands.
+const MasterLastCommandToken = LastCommandToken + 1;
 const Space = 0x20;
 
 const tokenNames = new Map(keywords.map(kw => [kw.token, kw.keyword]));
@@ -65,6 +65,7 @@ const MissingToken = 0x8d;
 const word = bytes => bytes[0] + 256 * bytes[1];
 
 export async function createRom(model = "B-DFS1.2") {
+    const lastCommand = model === "Master" ? MasterLastCommandToken : LastCommandToken;
     const session = new MachineSession(model);
     await session.initialise();
     await session.boot(10);
@@ -179,7 +180,7 @@ export async function createRom(model = "B-DFS1.2") {
             text.length < MaxLineLength
                 ? (await tokenise(text)).find(byte => byte !== Space)
                 : undefined;
-        const isCommand = first >= FirstCommandToken && first <= LastCommandToken;
+        const isCommand = first >= FirstStatementToken && first <= lastCommand;
         return isCommand ? runAsLine(text) : run(text);
     };
     return {run, runAsLine, judge, assemble, tokenise, destroy: () => session.destroy()};
