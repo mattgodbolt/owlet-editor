@@ -197,6 +197,25 @@ canvas.screen-overlay {
   }
 }
 
+// Both glyphs share one cell, so the button is as wide as the wider of the two.
+#play-pause {
+  display: inline-grid;
+  justify-items: center;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  .play-icon,
+  &.play .pause-icon {
+    visibility: hidden;
+  }
+
+  &.play .play-icon {
+    visibility: visible;
+  }
+}
+
 #sound {
   white-space: nowrap;
 
@@ -216,6 +235,20 @@ canvas.screen-overlay {
 
   &[data-state="armed"] {
     animation: soundPrompt 2s ease-in-out infinite;
+  }
+}
+
+// An unseen copy of the longest label keeps the button the same width in every state.
+#sound-label {
+  display: inline-block;
+  text-align: center;
+
+  &::after {
+    content: "Click for sound";
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
   }
 }
 

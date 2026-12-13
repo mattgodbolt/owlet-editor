@@ -536,7 +536,6 @@ export class OwletEditor {
     showRunning(running) {
         const $play = $("#play-pause");
         $play.toggleClass("play", !running);
-        $play.html(running ? "&#10074;&#10074;" : '<i class="fa-solid fa-play"></i>');
         $("#screen-button").attr(
             "aria-label",
             running ? "Pause the emulator" : "Resume the emulator",
