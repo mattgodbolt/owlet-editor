@@ -312,6 +312,7 @@ for (const {name, state} of Machines) {
             const problems = await open(page, baseURL, Program, state);
             await debugButton(page).click();
             await expect(beamButton(page)).toHaveAttribute("aria-pressed", "false");
+            await expect.poll(() => runningLine(page)).not.toBeNull();
             let marked = false;
             for (let pauses = 0; !marked && pauses < PausesToFindTheBeam; ++pauses) {
                 await pause(page);
