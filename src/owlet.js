@@ -30,7 +30,7 @@ import {
 } from "./bbcbasic";
 import {registerCompletions} from "./completions";
 import {registerOccurrences} from "./occurrences";
-import * as models from "jsbeeb/src/models";
+import * as models from "jsbeeb/web";
 import {dialectFor} from "./parser/dialect";
 import {problemCount} from "./problem-count";
 import {getLineNumberMarkers} from "./line-numbers";
@@ -396,7 +396,7 @@ export class OwletEditor {
             //  Load BBC Micro state snapshot
             await this.updateProgram();
             this.emulator.pause();
-            this.emulator.snapshot.load(state.state, this.emulator.cpu);
+            this.emulator.snapshot.load(state.state, this.emulator.beeb);
             this.emulator.setTotalCycles(this.emulator.cyclesPerSecond * 60 * 60 * 3);
             this.emulator.start();
         } else {
@@ -661,7 +661,7 @@ export class OwletEditor {
 
     async downloadDisc() {
         const program = await this.tokeniser.tokenise(this.getBasicText());
-        downloadBlob(new Blob([discImage(program, this.emulator.cpu)]), "owletExport.ssd");
+        downloadBlob(new Blob([discImage(program, this.emulator.beeb)]), "owletExport.ssd");
 
         function downloadBlob(blob, name) {
             const blobUrl = window.URL.createObjectURL(blob);
@@ -684,7 +684,7 @@ export class OwletEditor {
     async openCassette() {
         let tokenized = await this.tokeniser.tokenise(this.getBasicText());
 
-        let uef = btoa(String.fromCharCode.apply(null, tapeImage(tokenized, this.emulator.cpu)));
+        let uef = btoa(String.fromCharCode.apply(null, tapeImage(tokenized, this.emulator.beeb)));
         uef = uef.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); // make URL safe base64
 
         window.open(`https://bbcmic.ro/tape/index.html?DATA=${uef}`, "_new");

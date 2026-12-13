@@ -99,10 +99,19 @@ export class Sound {
             // That was not a gesture the browser counts, such as Escape, so wait for the next.
             this.arm(this.armTarget);
         } else {
-            this.stopArming?.();
-            this.failure = failureText(this.audio.failure);
-            this.setState("unavailable");
+            this.setUnavailable();
         }
+    }
+
+    setUnavailable() {
+        this.stopArming?.();
+        this.failure = failureText(this.audio.failure);
+        this.setState("unavailable");
+    }
+
+    /** Told that the audio could not be set up, which may be after sound was turned on. */
+    audioFailed() {
+        if (this.isOn) this.setUnavailable();
     }
 
     disable() {

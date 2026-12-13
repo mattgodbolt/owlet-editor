@@ -5,11 +5,10 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {afterAll, describe, expect, it} from "vitest";
 import {toSsdOrDsd} from "jsbeeb/src/disc";
-import {discFor} from "jsbeeb/src/fdc";
-import {MainView, peekViewed, ShadowView} from "jsbeeb/src/paging";
+import {MainView, readRange, ShadowView} from "../src/memory-range";
 import {discImage, screenDump} from "../src/disc-export";
 import {blankDisc} from "./blank_disc";
-import {booted, cpuOf, SavingMachines} from "./machine_helpers";
+import {booted, SavingMachines} from "./machine_helpers";
 
 const Drawing = [
     "VDU23,1,0;0;0;0;",
@@ -52,12 +51,9 @@ async function ran(machine, lines) {
     return session;
 }
 
-function bytesIn(view, cpu, base, size) {
-    const bytes = [];
-    for (let address = base; address < base + size; ++address)
-        bytes.push(peekViewed(cpu, view, address));
-    return bytes;
-}
+const bytesIn = (view, machine, base, size) => [
+    ...readRange(machine, view, {start: base, end: base + size - 1}),
+];
 
 // The BASIC that moves the CRTC's start address halfway through the mode's screen, so that the picture is scrolled and
 // the screen memory it shows wraps at &8000 (teletext is a cell per byte and wraps within its 1K).
@@ -72,13 +68,12 @@ function scrollLines({mode, size}) {
 // over it.
 async function loadedScreen(machine, image, mode) {
     const session = await booted(machine);
-    const cpu = cpuOf(session);
-    cpu.fdc.loadDisc(0, discFor("owletExport.ssd", image));
+    await session.media.loadDisc({name: "owletExport.ssd", bytes: Uint8Array.from(image)});
     await session.type(`MODE ${mode}:VDU23,1,0;0;0;0;:OSCLI"LOAD SCREEN":REPEAT UNTIL FALSE`);
     const {load, screen} = screenFile(image);
     const base = load & 0xffff;
     for (let check = 0; check < MostLoadChecks; ++check) {
-        if (bytesIn(MainView, cpu, base, screen.length).every((byte, i) => byte === screen[i]))
+        if (bytesIn(MainView, session, base, screen.length).every((byte, i) => byte === screen[i]))
             break;
         await session.runFor(CyclesPerLoadCheck);
     }
@@ -122,7 +117,6 @@ describe("The exported disc's SCREEN file", () => {
             `should be the mode's screen memory, loading where the Model ${machine} keeps it, in every mode`,
             async () => {
                 const session = await booted(machine);
-                const cpu = cpuOf(session);
                 const shadowModes = machine === "Master" ? [0, ShadowModeBit] : [0];
                 for (const shadow of shadowModes) {
                     for (const {mode, size, base} of Modes) {
@@ -130,14 +124,14 @@ describe("The exported disc's SCREEN file", () => {
                             `MODE ${mode + shadow}:PRINT"OWLET":MOVE0,0:DRAW1279,1023`,
                         );
                         await session.runUntilPrompt();
-                        const {load, length, screen} = screenFile(discImage([], cpu));
+                        const {load, length, screen} = screenFile(discImage([], session));
                         const view = shadow ? ShadowView : MainView;
                         expect({mode: mode + shadow, load, length}).toEqual({
                             mode: mode + shadow,
                             load: IoProcessor + base,
                             length: size,
                         });
-                        expect(screen).toEqual(bytesIn(view, cpu, base, size));
+                        expect(screen).toEqual(bytesIn(view, session, base, size));
                     }
                 }
             },
@@ -162,13 +156,12 @@ describe("The exported disc's SCREEN file", () => {
                             ...(scrolled ? scrollLines(geometry) : []),
                         ];
                         const session = await ran(machine, lines);
-                        const cpu = cpuOf(session);
                         if (scrolled) {
-                            const {base, bytes} = screenDump(cpu);
+                            const {base, bytes} = screenDump(session);
                             const view = mode >= ShadowModeBit ? ShadowView : MainView;
-                            expect(bytes).not.toEqual(bytesIn(view, cpu, base, geometry.size));
+                            expect(bytes).not.toEqual(bytesIn(view, session, base, geometry.size));
                         }
-                        const image = discImage([], cpu);
+                        const image = discImage([], session);
                         const loaded = await loadedScreen(machine, image, mode % ShadowModeBit);
                         expect(loaded.equals(await session.screenshot())).toBe(true);
                     },
@@ -196,14 +189,14 @@ describe("The exported disc's SCREEN file", () => {
             it(
                 `in ${name}`,
                 async () => {
-                    const cpu = cpuOf(await ran("Master", lines));
+                    const session = await ran("Master", lines);
                     const hidden = shows === ShadowView ? MainView : ShadowView;
-                    expect(cpu.acccon & AccconX).toBe(
+                    expect(session.processor.acccon & AccconX).toBe(
                         lines.includes(PagesShadowForCpu) ? AccconX : 0,
                     );
-                    const {base, bytes} = screenDump(cpu);
-                    expect(bytes).toEqual(bytesIn(shows, cpu, base, bytes.length));
-                    expect(bytes).not.toEqual(bytesIn(hidden, cpu, base, bytes.length));
+                    const {base, bytes} = screenDump(session);
+                    expect(bytes).toEqual(bytesIn(shows, session, base, bytes.length));
+                    expect(bytes).not.toEqual(bytesIn(hidden, session, base, bytes.length));
                 },
                 EmulatorTestTimeout,
             );
@@ -260,9 +253,8 @@ describe("The exported disc's PROGRAM file", () => {
     // A real SAVE of Hello on a blank disc: the catalogue entry it makes, and the PAGE it was made at.
     async function realSave({machine, extraRoms}) {
         const session = await booted(machine, extraRoms);
-        const cpu = cpuOf(session);
-        const disc = discFor("real.ssd", blankDisc());
-        cpu.fdc.loadDisc(0, disc);
+        await session.media.loadDisc({name: "real.ssd", bytes: blankDisc()});
+        const {disc} = session.processor.fdc.drives[0];
         await session.loadBasic(`10 ${Hello}`);
         await session.type('SAVE "PROGRAM"');
         await session.runUntilPrompt();
@@ -276,14 +268,17 @@ describe("The exported disc's PROGRAM file", () => {
                 const {session, entry: real} = await realSave({machine, extraRoms});
                 expect(real).toMatchObject({load: IoProcessor + page, exec: IoProcessor + exec});
 
-                const image = discImage(real.data, cpuOf(session));
+                const image = discImage(real.data, session);
                 expect(catalogued(image, "PROGRAM")).toEqual(real);
                 const boot = catalogued(image, "!BOOT");
                 expect(boot).toMatchObject({load: 0x1900, exec: 0x1900, length: BootText.length});
                 expect(boot.data).toEqual([...BootText].map(char => char.charCodeAt(0)));
 
                 const fresh = await booted(machine, extraRoms);
-                cpuOf(fresh).fdc.loadDisc(0, discFor("owletExport.ssd", image));
+                await fresh.media.loadDisc({
+                    name: "owletExport.ssd",
+                    bytes: Uint8Array.from(image),
+                });
                 await fresh.autoboot();
                 const {screenText} = await fresh.runUntilPrompt();
                 expect(screenText).toContain("OWLET OK");
@@ -302,12 +297,15 @@ describe("The exported disc's PROGRAM file", () => {
             `should run from !BOOT on the ${name} when BASIC is not the current language`,
             async () => {
                 const {session, entry: real} = await realSave({machine, extraRoms});
-                const image = discImage(real.data, cpuOf(session));
+                const image = discImage(real.data, session);
 
                 const fresh = await booted(machine, extraRoms, [
                     {bank: LanguageRomBank, rom: languageRom()},
                 ]);
-                cpuOf(fresh).fdc.loadDisc(0, discFor("owletExport.ssd", image));
+                await fresh.media.loadDisc({
+                    name: "owletExport.ssd",
+                    bytes: Uint8Array.from(image),
+                });
                 await fresh.type(`*FX142,${LanguageRomBank}`);
                 await fresh.runUntilPrompt();
                 // Not BASIC: its commands are not OS commands

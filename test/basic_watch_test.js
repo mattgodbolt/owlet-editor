@@ -1,8 +1,7 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
-import {TestMachine} from "jsbeeb/src/test-machine";
-import {installBasic} from "jsbeeb/src/basic-loader";
-import {basicRom, LanguageRomNumber, lineHolding, readPointers} from "jsbeeb/src/basic-state";
+import {MachineSession} from "jsbeeb/machine-session";
+import {basicRom, installBasic, LanguageRomNumber, lineHolding, readPointers} from "jsbeeb/basic";
 import {BasicWatch} from "../src/basic-watch";
 import {programStatements, statementAt} from "../src/statement-map";
 import {createTokenisers, tokeniserFor} from "../src/tokeniser";
@@ -29,23 +28,23 @@ const CyclesPerRun = 100000;
 // Runs the program as Owlet does, and gives the editor's text of each statement BASIC starts, in turn, as the line
 // number and the text, with what the watch reads of BASIC at its END.
 async function statementsRun(machine) {
-    const testMachine = new TestMachine(machine);
+    const testMachine = new MachineSession(machine);
     await testMachine.initialise();
-    const cpu = testMachine.processor;
     await testMachine.runFor(Machines[machine].startCycles);
     const tokenisers = await createTokenisers();
     const text = Program.map(line => line.trimStart()).join("\n");
-    installBasic(tokeniserFor(tokenisers, cpu.model).tokenise(text), {
-        readByte: address => testMachine.readbyte(address),
-        writeByte: (address, value) => testMachine.writebyte(address, value),
+    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(text), {
+        readByte: address => testMachine.memory.peek(address),
+        writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
-    const program = programStatements(Program, dialectFor(cpu.model));
+    const program = programStatements(Program, dialectFor(testMachine.model));
     const watch = new BasicWatch();
-    const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
-    const {statementStart} = basicRom(cpu.romBank(bank));
+    const bank = testMachine.memory.bankPagedBy(testMachine.memory.peek(LanguageRomNumber));
+    const {statementStart} = basicRom(testMachine.memory.peekRange(0x8000, 0x4000, {bank}));
     const seen = [];
-    const hook = testMachine.addBreakpoint("execute", statementStart, {bank}, () => {
-        const {line} = watch.read(cpu);
+    const hook = testMachine.debug.onInstruction(pc => {
+        if (pc !== statementStart || testMachine.memory.bankAt(pc) !== bank) return;
+        const {line} = watch.read(testMachine);
         if (!line) return;
         const range = statementAt(program, line);
         seen.push(
@@ -60,28 +59,28 @@ async function statementsRun(machine) {
     for (let run = 0; run < MostRuns && seen.at(-1) !== LastStatement; ++run)
         await testMachine.runFor(CyclesPerRun);
     hook.remove();
-    return {seen, after: watch.read(cpu)};
+    return {seen, after: watch.read(testMachine)};
 }
 
 // A machine that has booted, with the watch reading it (so tracking writes) before `lines` are run as Owlet runs them.
 async function bootedMachine(machine) {
-    const testMachine = new TestMachine(machine);
+    const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    return {testMachine, cpu: testMachine.processor, tokenisers: await createTokenisers()};
+    return {testMachine, tokenisers: await createTokenisers()};
 }
 
-async function run({testMachine, cpu, tokenisers}, lines) {
-    installBasic(tokeniserFor(tokenisers, cpu.model).tokenise(lines.join("\n")), {
-        readByte: address => testMachine.readbyte(address),
-        writeByte: (address, value) => testMachine.writebyte(address, value),
+async function run({testMachine, tokenisers}, lines) {
+    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(lines.join("\n")), {
+        readByte: address => testMachine.memory.peek(address),
+        writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
     await testMachine.type("RUN");
     await testMachine.runFor(CyclesPerRun * 5);
 }
 
 const shownResidents = watch =>
-    Object.fromEntries(watch.read(watch.cpu).residents.map(({name, value}) => [name, value]));
+    Object.fromEntries(watch.read(watch.machine).residents.map(({name, value}) => [name, value]));
 
 describe("BasicWatch resident integers", () => {
     for (const machine of ["B", "Master"]) {
@@ -89,7 +88,7 @@ describe("BasicWatch resident integers", () => {
             it("shows a variable the program wrote, even if it wrote the value BASIC starts with", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 watch.restart();
                 await run(booted, ["X%=1:X%=0", "Y%=5", "FOR I%=1 TO 2:NEXT", "@%=&20209", "END"]);
                 expect(shownResidents(watch)).toEqual({
@@ -103,7 +102,7 @@ describe("BasicWatch resident integers", () => {
             it("does not show a variable the program did not write", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 watch.restart();
                 await run(booted, ["A%=1", "PRINT B%,C%", "END"]);
                 expect(Object.keys(shownResidents(watch))).toEqual(["A%"]);
@@ -112,11 +111,11 @@ describe("BasicWatch resident integers", () => {
             it("forgets what was written when the machine starts again", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, ["X%=1:X%=0", "END"]);
                 expect(shownResidents(watch)).toEqual({"X%": "0"});
                 // The reset clears every resident integer, which is not the program's doing.
-                booted.cpu.reset(true);
+                booted.testMachine.reset();
                 await booted.testMachine.runFor(Machines[machine].startCycles);
                 watch.restart();
                 expect(shownResidents(watch)).toEqual({});
@@ -128,20 +127,20 @@ describe("BasicWatch resident integers", () => {
                 const booted = await bootedMachine(machine);
                 await run(booted, ["X%=1:X%=0:Y%=5", "END"]);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 expect(shownResidents(watch)).toEqual({"Y%": "5"});
                 await run(booted, ["Z%=0", "END"]);
                 expect(shownResidents(watch)).toEqual({"Y%": "5", "Z%": "0"});
             });
 
             it("leaves the machine on its fast path when it stops watching", async () => {
-                const {cpu} = await bootedMachine(machine);
+                const {testMachine} = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                expect(cpu.onFastPath).toBe(true);
-                watch.read(cpu);
-                expect(cpu.onFastPath).toBe(false);
+                expect(testMachine.processor.debugWrite.handlers).toEqual([]);
+                watch.read(testMachine);
+                expect(testMachine.processor.debugWrite.handlers).toHaveLength(1);
                 watch.untrack();
-                expect(cpu.onFastPath).toBe(true);
+                expect(testMachine.processor.debugWrite.handlers).toEqual([]);
             });
         });
     }
@@ -149,12 +148,11 @@ describe("BasicWatch resident integers", () => {
 
 describe("BasicWatch", () => {
     it("says when the language is not a BASIC", async () => {
-        const testMachine = new TestMachine("B");
+        const testMachine = new MachineSession("B");
         await testMachine.initialise();
-        const cpu = testMachine.processor;
-        const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
-        cpu.romBank(bank).fill(0);
-        expect(new BasicWatch().read(cpu)).toEqual({basic: false, title: ""});
+        const bank = testMachine.memory.bankPagedBy(testMachine.memory.peek(LanguageRomNumber));
+        testMachine.processor.romBank(bank).fill(0);
+        expect(new BasicWatch().read(testMachine)).toEqual({basic: false, title: ""});
     });
 
     for (const machine of ["B", "Master"]) {
@@ -216,12 +214,12 @@ const FramesWatched = 1000;
 async function linesShown(machine, lines, frames = FramesWatched) {
     const booted = await bootedMachine(machine);
     const watch = new BasicWatch();
-    watch.read(booted.cpu);
+    watch.read(booted.testMachine);
     await run(booted, lines);
     const shown = new Set();
     for (let frame = 0; frame < frames; ++frame) {
         await booted.testMachine.runFor(CyclesPerFrame);
-        shown.add(watch.read(booted.cpu).line?.number ?? null);
+        shown.add(watch.read(booted.testMachine).line?.number ?? null);
     }
     return [...shown].sort((a, b) => a - b);
 }
@@ -266,7 +264,7 @@ describe("BasicWatch running line", () => {
                 async () => {
                     const booted = await bootedMachine(machine);
                     const watch = new BasicWatch();
-                    watch.read(booted.cpu);
+                    watch.read(booted.testMachine);
                     await run(booted, [
                         "DIM C% 100",
                         "FOR I%=0 TO 1E9 STEP 2:P%=C%",
@@ -277,13 +275,13 @@ describe("BasicWatch running line", () => {
                         "]",
                         "NEXT",
                     ]);
-                    const peek = address => booted.cpu.peekmemAsLanguage(address);
+                    const peek = address => booted.testMachine.memory.peek(address);
                     let elsewhere = 0;
                     for (let frame = 0; frame < FramesWatched; ++frame) {
                         await booted.testMachine.runFor(CyclesPerFrame);
                         const {page, reading} = readPointers(peek);
                         if (
-                            watch.read(booted.cpu).line?.number !==
+                            watch.read(booted.testMachine).line?.number !==
                             lineHolding(peek, page, reading)?.number
                         )
                             ++elsewhere;
@@ -295,61 +293,65 @@ describe("BasicWatch running line", () => {
 
             it("shows the line it is in when an interrupt comes between BASIC's writes to its text pointer", async () => {
                 const booted = await bootedMachine(machine);
-                const {cpu, testMachine} = booted;
+                const {testMachine} = booted;
                 const watch = new BasicWatch();
-                watch.read(cpu);
+                watch.read(testMachine);
                 await run(booted, ["0GOTO0", '22222P."NO"']);
-                const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
+                const bank = testMachine.memory.bankPagedBy(
+                    testMachine.memory.peek(LanguageRomNumber),
+                );
                 const after = romAddressAfter(
-                    cpu.romBank(bank),
+                    testMachine.processor.romBank(bank),
                     EndOfStatement,
                     EndOfStatementBaseStore.length,
                 );
                 // Stopped after the base is written and before the offset is, an interrupt is taken there.
                 await testMachine.runUntilAddress(after, 1, {bank});
-                cpu.sysvia.setca1(true);
-                cpu.sysvia.setca1(false);
+                testMachine.processor.sysvia.setca1(true);
+                testMachine.processor.sysvia.setca1(false);
                 await testMachine.runUntilAddress(after + OffsetStoreDistance, 1, {bank});
-                expect(watch.read(cpu).line?.number).toBe(0);
+                expect(watch.read(testMachine).line?.number).toBe(0);
                 await testMachine.runUntilAddress(
                     after + OffsetStoreDistance + OffsetStoreBytes,
                     1,
                     {bank},
                 );
-                expect(watch.read(cpu).line?.number).toBe(0);
+                expect(watch.read(testMachine).line?.number).toBe(0);
             });
 
             it("shows the line a FN returned into while it waits there", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, ["X=FNa+GET", "END", "DEF FNa=1"]);
-                expect(watch.read(booted.cpu).line?.number).toBe(10);
+                expect(watch.read(booted.testMachine).line?.number).toBe(10);
             });
 
             it("shows the line a FN returned into while it waits there, after an interrupt as it returned", async () => {
                 const booted = await bootedMachine(machine);
-                const {cpu, testMachine} = booted;
+                const {testMachine} = booted;
                 const watch = new BasicWatch();
-                watch.read(cpu);
-                const bank = cpu.bankPagedBy(cpu.peekmemAsLanguage(LanguageRomNumber));
-                const returned = romAddressAfter(cpu.romBank(bank), CallReturn);
+                watch.read(testMachine);
+                const bank = testMachine.memory.bankPagedBy(
+                    testMachine.memory.peek(LanguageRomNumber),
+                );
+                const returned = romAddressAfter(testMachine.processor.romBank(bank), CallReturn);
                 installBasic(
-                    tokeniserFor(booted.tokenisers, cpu.model).tokenise(
+                    tokeniserFor(booted.tokenisers, testMachine.model).tokenise(
                         // Long enough for the typing of RUN to be over before the FN returns.
                         "FOR I%=1 TO 2000:NEXT:X=FNa+GET\nEND\nDEF FNa=1",
                     ),
                     {
-                        readByte: address => testMachine.readbyte(address),
-                        writeByte: (address, value) => testMachine.writebyte(address, value),
+                        readByte: address => testMachine.memory.peek(address),
+                        writeByte: (address, value) => testMachine.memory.write(address, [value]),
                     },
                 );
                 await testMachine.type("RUN");
                 await testMachine.runUntilAddress(returned, 1, {bank});
-                cpu.sysvia.setca1(true);
-                cpu.sysvia.setca1(false);
+                testMachine.processor.sysvia.setca1(true);
+                testMachine.processor.sysvia.setca1(false);
                 await testMachine.runFor(CyclesPerRun);
-                expect(watch.read(cpu).line?.number).toBe(10);
+                expect(watch.read(testMachine).line?.number).toBe(10);
             });
         });
     }
@@ -357,7 +359,10 @@ describe("BasicWatch running line", () => {
 
 // The text of the editor's `lines` that `line` (as the watch gives it) marks.
 function markedText(lines, machine, line) {
-    const range = statementAt(programStatements(lines, dialectFor(machine.cpu.model)), line);
+    const range = statementAt(
+        programStatements(lines, dialectFor(machine.testMachine.model)),
+        line,
+    );
     return range && lines[range.lineNumber - 1].slice(range.startColumn - 1, range.endColumn - 1);
 }
 
@@ -365,9 +370,9 @@ function markedText(lines, machine, line) {
 async function errorShown(machine, lines) {
     const booted = await bootedMachine(machine);
     const watch = new BasicWatch();
-    watch.read(booted.cpu);
+    watch.read(booted.testMachine);
     await run(booted, lines);
-    return describeError(watch.read(booted.cpu).error, lines, booted);
+    return describeError(watch.read(booted.testMachine).error, lines, booted);
 }
 
 function describeError(error, lines, machine) {
@@ -719,21 +724,23 @@ describe("BasicWatch errors", () => {
             });
 
             it("shows no error for a machine that has run nothing", async () => {
-                const {cpu} = await bootedMachine(machine);
-                expect(new BasicWatch().read(cpu).error).toBeNull();
+                const {testMachine} = await bootedMachine(machine);
+                expect(new BasicWatch().read(testMachine).error).toBeNull();
             });
 
             it("shows Escape, at the line it was pressed in", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 const lines = ["REPEAT:A=A+1:UNTIL FALSE"];
                 await run(booted, lines);
                 booted.testMachine.keyDown("Escape");
                 await booted.testMachine.runFor(CyclesPerRun);
                 booted.testMachine.keyUp("Escape");
                 await booted.testMachine.runFor(CyclesPerRun);
-                expect(describeError(watch.read(booted.cpu).error, lines, booted)).toMatchObject({
+                expect(
+                    describeError(watch.read(booted.testMachine).error, lines, booted),
+                ).toMatchObject({
                     number: 17,
                     message: "Escape",
                     line: 10,
@@ -743,10 +750,10 @@ describe("BasicWatch errors", () => {
             it("keeps the program's error through commands typed at the prompt, and shows one typed there otherwise", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 const lines = ["X=1", "PRINT 1/0"];
                 await run(booted, lines);
-                const stopped = describeError(watch.read(booted.cpu).error, lines, booted);
+                const stopped = describeError(watch.read(booted.testMachine).error, lines, booted);
                 expect(stopped).toEqual({
                     number: 18,
                     message: "Division by zero",
@@ -763,22 +770,22 @@ describe("BasicWatch errors", () => {
                 ]) {
                     await booted.testMachine.type(command);
                     await booted.testMachine.runFor(CyclesPerRun);
-                    expect(describeError(watch.read(booted.cpu).error, lines, booted)).toEqual(
-                        stopped,
-                    );
+                    expect(
+                        describeError(watch.read(booted.testMachine).error, lines, booted),
+                    ).toEqual(stopped);
                 }
 
                 watch.restart();
                 await booted.testMachine.type("MDOE 7");
                 await booted.testMachine.runFor(CyclesPerRun);
-                expect(watch.read(booted.cpu).error).toEqual({
+                expect(watch.read(booted.testMachine).error).toEqual({
                     number: 4,
                     message: "Mistake",
                     line: null,
                 });
                 await booted.testMachine.type("MODE 7");
                 await booted.testMachine.runFor(CyclesPerRun);
-                expect(watch.read(booted.cpu).error).toBeNull();
+                expect(watch.read(booted.testMachine).error).toBeNull();
             });
 
             it.each(["RUN", "GOTO 20", "PROCp"])(
@@ -786,36 +793,39 @@ describe("BasicWatch errors", () => {
                 async command => {
                     const booted = await bootedMachine(machine);
                     const watch = new BasicWatch();
-                    watch.read(booted.cpu);
+                    watch.read(booted.testMachine);
                     await run(booted, [
                         "IF A%=0 THEN A%=1:PRINT 1/0",
                         "PROCp:END",
                         "DEF PROCp:ENDPROC",
                     ]);
-                    expect(watch.read(booted.cpu).error).toMatchObject({number: 18});
+                    expect(watch.read(booted.testMachine).error).toMatchObject({number: 18});
                     await booted.testMachine.type(command);
                     await booted.testMachine.runFor(CyclesPerRun * 5);
-                    expect(watch.read(booted.cpu)).toMatchObject({line: null, error: null});
+                    expect(watch.read(booted.testMachine)).toMatchObject({line: null, error: null});
                 },
             );
 
             it("forgets the error once the program runs again", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, ["IF A%=0 THEN A%=1:PRINT 1/0", "FOR I%=1 TO 3000:NEXT", "END"]);
-                expect(watch.read(booted.cpu).error).toMatchObject({number: 18});
+                expect(watch.read(booted.testMachine).error).toMatchObject({number: 18});
                 await booted.testMachine.type("RUN");
                 await booted.testMachine.runFor(CyclesPerRun);
-                expect(watch.read(booted.cpu)).toMatchObject({line: {number: 20}, error: null});
+                expect(watch.read(booted.testMachine)).toMatchObject({
+                    line: {number: 20},
+                    error: null,
+                });
                 await booted.testMachine.runFor(CyclesPerRun * 20);
-                expect(watch.read(booted.cpu)).toMatchObject({line: null, error: null});
+                expect(watch.read(booted.testMachine)).toMatchObject({line: null, error: null});
             });
 
             it("keeps an error in a line 0 through commands typed at the prompt", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 const lines = ["0 X=1:PRINT 1/0"];
                 await run(booted, lines);
                 const stopped = {
@@ -824,13 +834,15 @@ describe("BasicWatch errors", () => {
                     line: 0,
                     marked: "PRINT 1/0",
                 };
-                expect(describeError(watch.read(booted.cpu).error, lines, booted)).toEqual(stopped);
+                expect(describeError(watch.read(booted.testMachine).error, lines, booted)).toEqual(
+                    stopped,
+                );
                 for (const command of ["MODE 7", "PRINT 1/0"]) {
                     await booted.testMachine.type(command);
                     await booted.testMachine.runFor(CyclesPerRun);
-                    expect(describeError(watch.read(booted.cpu).error, lines, booted)).toEqual(
-                        stopped,
-                    );
+                    expect(
+                        describeError(watch.read(booted.testMachine).error, lines, booted),
+                    ).toEqual(stopped);
                 }
             });
 
@@ -841,18 +853,18 @@ describe("BasicWatch errors", () => {
             ])("shows Escape pressed at the prompt $name as typed there", async ({lines, list}) => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, lines);
                 if (list) {
                     await booted.testMachine.type("LIST");
                     await booted.testMachine.runFor(CyclesPerRun * 3);
-                    expect(watch.read(booted.cpu).error).toBeNull();
+                    expect(watch.read(booted.testMachine).error).toBeNull();
                 }
                 booted.testMachine.keyDown("Escape");
                 await booted.testMachine.runFor(CyclesPerRun);
                 booted.testMachine.keyUp("Escape");
                 await booted.testMachine.runFor(CyclesPerRun);
-                expect(watch.read(booted.cpu).error).toEqual({
+                expect(watch.read(booted.testMachine).error).toEqual({
                     number: 17,
                     message: "Escape",
                     line: null,
@@ -958,9 +970,9 @@ describe("BasicWatch errors", () => {
                 const [number, message, line] = error;
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, lines);
-                const {error: shown} = watch.read(booted.cpu);
+                const {error: shown} = watch.read(booted.testMachine);
                 expect({
                     number: shown.number,
                     message: shown.message,
@@ -983,7 +995,7 @@ describe("BasicWatch errors", () => {
                     "100END",
                 ];
                 const {booted, watch} = await runWatched(machine, lines);
-                const [taken] = watch.read(booted.cpu).handled.errors;
+                const [taken] = watch.read(booted.testMachine).handled.errors;
                 expect({line: taken.line.number, related: taken.related}).toEqual({
                     line: 40,
                     related: {kind: "DATA", number: 30},
@@ -1123,9 +1135,9 @@ describe("BasicWatch errors", () => {
                     const [number, line] = error;
                     const booted = await bootedMachine(machine);
                     const watch = new BasicWatch();
-                    watch.read(booted.cpu);
+                    watch.read(booted.testMachine);
                     await run(booted, lines);
-                    const {error: shown} = watch.read(booted.cpu);
+                    const {error: shown} = watch.read(booted.testMachine);
                     expect({number: shown.number, line: shown.line.number}).toEqual({number, line});
                     expect(shown.related).toEqual(
                         call && {kind: "CALL", number: call[0], name: call[1]},
@@ -1142,7 +1154,7 @@ describe("BasicWatch errors", () => {
                     "DEFFNx(a%)=1",
                 ];
                 const {booted, watch} = await runWatched(machine, lines);
-                const {errors} = watch.read(booted.cpu).handled;
+                const {errors} = watch.read(booted.testMachine).handled;
                 expect(errors.map(({line, related}) => [line.number, related])).toEqual([
                     [50, {kind: "CALL", number: 30, name: "FNx"}],
                     [50, {kind: "CALL", number: 20, name: "FNx"}],
@@ -1152,11 +1164,11 @@ describe("BasicWatch errors", () => {
             it("keeps the line of the call when the program is edited before the error is read", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, ["GOTO 40", "END", "DEFFNx(a%)=1", "X=FNx(1E11)", "REM"]);
                 await booted.testMachine.type(`35REM ${"x".repeat(40)}`);
                 await booted.testMachine.runFor(CyclesPerRun);
-                const {error} = watch.read(booted.cpu);
+                const {error} = watch.read(booted.testMachine);
                 expect({line: error.line.number, related: error.related}).toEqual({
                     line: 30,
                     related: {kind: "CALL", number: 40, name: "FNx"},
@@ -1166,11 +1178,11 @@ describe("BasicWatch errors", () => {
             it("does not show a call typed at the prompt", async () => {
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, ["END", "DEFFNx(a%)=1"]);
                 await booted.testMachine.type("PRINT FNx(1E11)");
                 await booted.testMachine.runFor(CyclesPerRun);
-                expect(watch.read(booted.cpu).error).toEqual({
+                expect(watch.read(booted.testMachine).error).toEqual({
                     number: 20,
                     message: "Too big",
                     line: null,
@@ -1182,7 +1194,7 @@ describe("BasicWatch errors", () => {
                 const lines = ["X=1:PRINT 1/0:Y=2"];
                 await run(booted, lines);
                 const watch = new BasicWatch();
-                expect(describeError(watch.read(booted.cpu).error, lines, booted)).toEqual({
+                expect(describeError(watch.read(booted.testMachine).error, lines, booted)).toEqual({
                     number: 18,
                     message: "Division by zero",
                     line: 10,
@@ -1193,7 +1205,7 @@ describe("BasicWatch errors", () => {
             it("does not know the DATA line of an error raised before it started watching", async () => {
                 const booted = await bootedMachine(machine);
                 await run(booted, ["READ X", "END", "DATA &y"]);
-                const {error} = new BasicWatch().read(booted.cpu);
+                const {error} = new BasicWatch().read(booted.testMachine);
                 expect({line: error.line.number, related: error.related}).toEqual({
                     line: 10,
                     related: null,
@@ -1224,9 +1236,9 @@ function handledShown(state, lines, machine) {
 async function runWatched(machine, lines, {disc} = {}) {
     const booted = await bootedMachine(machine);
     // An empty disc, so that a * command DFS does not know is looked for on it and is not found.
-    if (disc) booted.testMachine.loadDiscData(blankDisc());
+    if (disc) await booted.testMachine.media.loadDisc({name: "blank.ssd", bytes: blankDisc()});
     const watch = new BasicWatch();
-    watch.read(booted.cpu);
+    watch.read(booted.testMachine);
     await run(booted, lines);
     // DFS reads the disc before it finds nothing there.
     if (disc) await booted.testMachine.runFor(CyclesPerRun * 40);
@@ -1545,7 +1557,7 @@ describe("BasicWatch handled errors", () => {
                 },
             ])("keeps $name", async ({lines, disc, errors, erl}) => {
                 const {booted, watch} = await runWatched(machine, lines, {disc});
-                expect(handledShown(watch.read(booted.cpu), lines, booted)).toEqual({
+                expect(handledShown(watch.read(booted.testMachine), lines, booted)).toEqual({
                     total: errors.reduce((total, {count}) => total + count, 0),
                     errors,
                     stopped: null,
@@ -1573,7 +1585,7 @@ describe("BasicWatch handled errors", () => {
                 "keeps a handled error apart from $name, which it does not count",
                 async ({lines, stopped}) => {
                     const {booted, watch} = await runWatched(machine, lines);
-                    expect(handledShown(watch.read(booted.cpu), lines, booted)).toEqual({
+                    expect(handledShown(watch.read(booted.testMachine), lines, booted)).toEqual({
                         total: 1,
                         errors: [taken(26, "No such variable", 20, "X=Q", 10)],
                         stopped,
@@ -1604,7 +1616,7 @@ describe("BasicWatch handled errors", () => {
                 },
             ])("keeps nothing for $name", async ({lines}) => {
                 const {booted, watch} = await runWatched(machine, lines);
-                expect(watch.read(booted.cpu).handled).toEqual({total: 0, errors: []});
+                expect(watch.read(booted.testMachine).handled).toEqual({total: 0, errors: []});
             });
 
             it("keeps Escape pressed while a handler is set", async () => {
@@ -1614,7 +1626,7 @@ describe("BasicWatch handled errors", () => {
                 await booted.testMachine.runFor(CyclesPerRun);
                 booted.testMachine.keyUp("Escape");
                 await booted.testMachine.runFor(CyclesPerRun);
-                const shown = handledShown(watch.read(booted.cpu), lines, booted);
+                const shown = handledShown(watch.read(booted.testMachine), lines, booted);
                 expect(shown).toMatchObject({total: 1, stopped: null, erl: "20"});
                 expect(shown.errors).toEqual([
                     {
@@ -1634,7 +1646,7 @@ describe("BasicWatch handled errors", () => {
                     await booted.testMachine.type(command);
                     await booted.testMachine.runFor(CyclesPerRun);
                 }
-                expect(watch.read(booted.cpu)).toMatchObject({
+                expect(watch.read(booted.testMachine)).toMatchObject({
                     handled: {total: 0, errors: []},
                     error: {number: 18, line: null},
                 });
@@ -1647,7 +1659,7 @@ describe("BasicWatch handled errors", () => {
                     ...Array.from({length: 12}, (_, i) => `${110 + 10 * i} X=Q${i}`),
                 ];
                 const {booted, watch} = await runWatched(machine, lines);
-                const {handled} = watch.read(booted.cpu);
+                const {handled} = watch.read(booted.testMachine);
                 expect(handled.total).toBe(12);
                 expect(handled.errors.map(({line}) => line.number)).toEqual([
                     220, 210, 200, 190, 180, 170, 160, 150,
@@ -1657,7 +1669,7 @@ describe("BasicWatch handled errors", () => {
             it("marks the assignment an ON ERROR runs, in a handler that loops on its own error", async () => {
                 const lines = ["ONERROR X=Y", "Z"];
                 const {booted, watch} = await runWatched(machine, lines);
-                const {errors} = handledShown(watch.read(booted.cpu), lines, booted);
+                const {errors} = handledShown(watch.read(booted.testMachine), lines, booted);
                 expect(errors).toEqual([
                     taken(26, "No such variable", 10, "X=Y", 10, expect.any(Number)),
                     taken(4, "Mistake", 20, "Z", 10),
@@ -1668,7 +1680,7 @@ describe("BasicWatch handled errors", () => {
                 // BASIC II and IV take ON ERROR LOCAL as a handler that runs LOCAL, which is an error outside a PROC.
                 const {booted, watch} = await runWatched(machine, ["ON ERROR LOCAL", "X=Q"]);
                 await booted.testMachine.runFor(Machines[machine].startCycles);
-                const {handled} = watch.read(booted.cpu);
+                const {handled} = watch.read(booted.testMachine);
                 expect(handled.total).toBeGreaterThan(500);
                 expect(handled.errors).toHaveLength(2);
                 expect(handled.errors[0]).toMatchObject({
@@ -1687,30 +1699,30 @@ describe("BasicWatch handled errors", () => {
                 ];
                 const booted = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                watch.read(booted.cpu);
+                watch.read(booted.testMachine);
                 await run(booted, lines.slice(0, 2));
-                expect(watch.read(booted.cpu).handled.total).toBe(1);
+                expect(watch.read(booted.testMachine).handled.total).toBe(1);
                 for (const command of ["MODE 7", "PRINT X", "LIST", "MDOE"]) {
                     await booted.testMachine.type(command);
                     await booted.testMachine.runFor(CyclesPerRun);
-                    expect(watch.read(booted.cpu).handled.total).toBe(1);
+                    expect(watch.read(booted.testMachine).handled.total).toBe(1);
                 }
                 await booted.testMachine.type("RUN");
                 await booted.testMachine.runFor(CyclesPerRun * 5);
-                expect(watch.read(booted.cpu).handled).toEqual({total: 0, errors: []});
+                expect(watch.read(booted.testMachine).handled).toEqual({total: 0, errors: []});
 
                 // Nor does an INPUT or EVAL in the program lose them.
                 await run(booted, ["ON ERROR GOTO 30", "X=Q", "INPUT V", 'Y=EVAL("V+1")', "END"]);
                 await booted.testMachine.type("5");
                 await booted.testMachine.runFor(CyclesPerRun * 5);
-                expect(watch.read(booted.cpu)).toMatchObject({
+                expect(watch.read(booted.testMachine)).toMatchObject({
                     line: null,
                     variables: expect.arrayContaining([{name: "Y", value: "6"}]),
                     handled: {total: 1},
                 });
 
                 watch.restart();
-                expect(watch.read(booted.cpu).handled).toEqual({total: 0, errors: []});
+                expect(watch.read(booted.testMachine).handled).toEqual({total: 0, errors: []});
             });
         });
     }
@@ -1721,11 +1733,11 @@ const FrameCycles = 40000;
 const KeyHeldCycles = 200000;
 
 // What the watch reads at the end of each of `frames` frames, as the Debug panel reads it.
-async function framesRead({testMachine, cpu}, watch, frames) {
+async function framesRead({testMachine}, watch, frames) {
     const reads = [];
     for (let frame = 0; frame < frames; ++frame) {
         await testMachine.runFor(FrameCycles);
-        reads.push(watch.read(cpu));
+        reads.push(watch.read(testMachine));
     }
     return reads;
 }
@@ -1734,11 +1746,14 @@ async function framesRead({testMachine, cpu}, watch, frames) {
 async function watching(machine, lines) {
     const booted = await bootedMachine(machine);
     const watch = new BasicWatch();
-    watch.read(booted.cpu);
-    installBasic(tokeniserFor(booted.tokenisers, booted.cpu.model).tokenise(lines.join("\n")), {
-        readByte: address => booted.testMachine.readbyte(address),
-        writeByte: (address, value) => booted.testMachine.writebyte(address, value),
-    });
+    watch.read(booted.testMachine);
+    installBasic(
+        tokeniserFor(booted.tokenisers, booted.testMachine.model).tokenise(lines.join("\n")),
+        {
+            readByte: address => booted.testMachine.memory.peek(address),
+            writeByte: (address, value) => booted.testMachine.memory.write(address, [value]),
+        },
+    );
     await booted.testMachine.type("RUN");
     return {booted, watch};
 }
@@ -1822,15 +1837,15 @@ describe("BasicWatch waits", () => {
                 const booted = await bootedMachine(machine);
                 await run(booted, ["G=GET"]);
                 const watch = new BasicWatch();
-                expect(watch.read(booted.cpu).wait).toBeNull();
-                expect(watch.read(booted.cpu).wait).toBeNull();
+                expect(watch.read(booted.testMachine).wait).toBeNull();
+                expect(watch.read(booted.testMachine).wait).toBeNull();
                 await booted.testMachine.runFor(FrameCycles);
-                expect(watch.read(booted.cpu).wait).toMatchObject({kind: "keyboard"});
+                expect(watch.read(booted.testMachine).wait).toMatchObject({kind: "keyboard"});
                 // Switched off and on again, it knows nothing of what BASIC did in between.
                 watch.untrack();
-                expect(watch.read(booted.cpu).wait).toBeNull();
+                expect(watch.read(booted.testMachine).wait).toBeNull();
                 await booted.testMachine.runFor(FrameCycles);
-                expect(watch.read(booted.cpu).wait).toMatchObject({kind: "keyboard"});
+                expect(watch.read(booted.testMachine).wait).toMatchObject({kind: "keyboard"});
             });
 
             it("says nothing of the last program's wait once a saved state of another is loaded", async () => {
@@ -1844,7 +1859,10 @@ describe("BasicWatch waits", () => {
                 // As Owlet loads a saved state: the machine's state replaced, then onProgramStart.
                 booted.testMachine.restore(saved);
                 watch.restart();
-                expect(watch.read(booted.cpu)).toMatchObject({line: {number: 10}, wait: null});
+                expect(watch.read(booted.testMachine)).toMatchObject({
+                    line: {number: 10},
+                    wait: null,
+                });
             });
 
             it.each([
@@ -1870,12 +1888,13 @@ describe("BasicWatch waits", () => {
             it("says the program waits for Shift when the watch starts in the middle of the wait", async () => {
                 const booted = await bootedMachine(machine);
                 installBasic(
-                    tokeniserFor(booted.tokenisers, booted.cpu.model).tokenise(
+                    tokeniserFor(booted.tokenisers, booted.testMachine.model).tokenise(
                         "VDU14:FOR L=1 TO 50:PRINT L:NEXT",
                     ),
                     {
-                        readByte: address => booted.testMachine.readbyte(address),
-                        writeByte: (address, value) => booted.testMachine.writebyte(address, value),
+                        readByte: booted.testMachine.memory.peek,
+                        writeByte: (address, value) =>
+                            booted.testMachine.memory.write(address, [value]),
                     },
                 );
                 await booted.testMachine.type("RUN");

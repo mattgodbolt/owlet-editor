@@ -74,6 +74,20 @@ describe("Sound", () => {
         expect(audio.unmute).toHaveBeenCalled();
     });
 
+    it("should say why once the audio turns out to have failed, if it was on", async () => {
+        const audio = fakeAudio();
+        const sound = new Sound(audio);
+        sound.audioFailed();
+        expect(sound.state).toBe("off");
+        await sound.enable();
+        audio.noAudio = true;
+        audio.failure = "The audio system could not be started (Blocked)";
+        sound.audioFailed();
+        expect(sound.state).toBe("unavailable");
+        expect(sound.failure).toBe("the audio system could not be started (Blocked)");
+        expect(sound.retryable).toBe(false);
+    });
+
     it("should stay quiet when turned on while paused", async () => {
         const audio = fakeAudio();
         const sound = new Sound(audio);

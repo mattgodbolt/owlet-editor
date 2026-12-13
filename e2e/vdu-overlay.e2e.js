@@ -171,13 +171,18 @@ const drawnPixels = page =>
  * the top left of the screen as the overlay is laid over it; null if there are none.
  */
 const pictureBox = (page, colour) =>
-    page.evaluate(colour => {
+    page.evaluate(async colour => {
         const emulator = window.theEmulator;
         const {left, top, right, bottom} = emulator.shownArea;
         const rect = document.getElementById("vdu-overlay").getBoundingClientRect();
         const toX = x => ((x - left) * rect.width) / (right - left);
         const toY = y => ((y - top) * rect.height) / (bottom - top);
-        const {fb32} = emulator.picture;
+        const bitmap = await createImageBitmap(await emulator.beeb.screenshot());
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        const fb32 = new Uint32Array(
+            context.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer,
+        );
         const box = {left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, count: 0};
         for (let i = 0; i < fb32.length; i++) {
             if (fb32[i] >>> 0 !== colour) continue;
@@ -218,7 +223,7 @@ function expectBoxNear(actual, expected) {
 /** The overlay as laid over the screen's canvas, to within a pixel. */
 const expectOverScreen = page =>
     page.evaluate(() => {
-        const screen = window.theEmulator.canvas.element.getBoundingClientRect();
+        const screen = window.theEmulator.screen.getBoundingClientRect();
         const overlay = document.getElementById("vdu-overlay").getBoundingClientRect();
         return ["left", "top", "width", "height"].map(edge =>
             Math.abs(screen[edge] - overlay[edge]),
@@ -318,6 +323,27 @@ for (const {name, state, mode} of Machines) {
             await settle(page);
             await expectGraphicsMarksOnPicture(page);
             expect(problems).toEqual([]);
+        });
+
+        test("follows a paused machine whose picture is shown down to the beam", async ({
+            page,
+            baseURL,
+        }) => {
+            const program = [`MODE ${mode}`, "REPEAT MOVE RND(1279),RND(1023):UNTIL FALSE"];
+            await open(page, baseURL, program.join("\n"), state);
+            await showOverlay(page);
+            await page.getByRole("button", {name: "Show beam"}).click();
+            await expect
+                .poll(async () => (await legendItems(page)).join())
+                .toMatch(/Graphics cursor \d/);
+            await page.locator("#play-pause").click();
+            await settle(page);
+            const shown = await legendItems(page);
+            // Ticking the box again reads the machine afresh.
+            await vduToggle(page).uncheck();
+            await vduToggle(page).check();
+            await settle(page);
+            expect(await legendItems(page)).toEqual(shown);
         });
 
         test("is remembered, and goes when it or Debug is switched off", async ({
@@ -430,6 +456,20 @@ test.describe("changing the machine", () => {
 });
 
 test.describe("MODE 7", () => {
+    test("is shown as far across the screen as the other modes", async ({page, baseURL}) => {
+        const leftMargin = () =>
+            page.evaluate(() => {
+                const {shown, area} = window.theEmulator?.painted ?? {};
+                return area && [area.teletext, area.x - shown.left];
+            });
+        await open(page, baseURL, "MODE 1\nREPEAT UNTIL FALSE", {});
+        await expect.poll(async () => (await leftMargin())?.[0]).toBe(false);
+        const [, margin] = await leftMargin();
+        await page.goto("about:blank");
+        await page.goto(link("MODE 7\nREPEAT UNTIL FALSE", {}));
+        await expect.poll(leftMargin).toEqual([true, margin]);
+    });
+
     test("marks only the text window and cursor, in character cells", async ({page, baseURL}) => {
         const problems = await open(page, baseURL, TeletextProgram, {});
         await showOverlay(page);

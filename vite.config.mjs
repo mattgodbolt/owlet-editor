@@ -52,6 +52,11 @@ export default defineConfig(({command}) => ({
                         ignore: ["**/*.txt", "**/*README*"],
                     },
                 },
+                {
+                    src: "node_modules/jsbeeb/public/sounds/tape/*",
+                    dest: "sounds/tape",
+                    rename: {stripBase: true},
+                },
             ],
         }),
     ],
@@ -66,7 +71,7 @@ export default defineConfig(({command}) => ({
             output: {
                 codeSplitting: {
                     groups: [
-                        {name: "vendor", test: /node_modules[\\/](jquery|underscore)[\\/]/},
+                        {name: "vendor", test: /node_modules[\\/]jquery[\\/]/},
                         {name: "monaco", test: /node_modules[\\/]monaco-editor[\\/]/},
                         {name: "jsbeeb", test: /node_modules[\\/]jsbeeb[\\/]/},
                     ],

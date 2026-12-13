@@ -1,42 +1,87 @@
-import _ from "underscore";
-import * as canvasLib from "jsbeeb/src/web/canvas";
-import {PassthroughFilter} from "jsbeeb/src/video-filters/passthrough-filter";
-import {Keyboard} from "jsbeeb/src/web/keyboard";
-import {keyCodes} from "jsbeeb/src/keymap";
-import {Video} from "jsbeeb/src/video";
-import * as models from "jsbeeb/src/models";
-import {machineSpec, nullIo} from "jsbeeb/src/machine-spec";
-import Promise from "promise";
+import {AudioState, createAudio, createBeeb, findModel, KeyLayout} from "jsbeeb/web";
+import {installBasic} from "jsbeeb/basic";
+import {keyCodes} from "jsbeeb/keymap";
 import ResizeObserver from "resize-observer-polyfill";
 import Snapshot from "./snapshot";
-import {setTotalCycles, totalCycles} from "./cycles";
-import {AudioHandler} from "jsbeeb/src/web/audio-handler";
-import {chipBindings, restoreChipBindings} from "./chip-bindings";
 import {Sound, soundRequested} from "./sound";
 import {DefaultMachine, Machines} from "./machines";
 import {oneAtATime} from "./one-at-a-time";
-import {Picture} from "./picture";
 
-const MaxSecondsPerFrame = 0.1;
+// What of the picture's border is left off.
+const Crop = {left: 115, top: 45, right: 130, bottom: 30};
+// How much further right than the other modes' jsbeeb draws MODE 7.
+const TeletextShift = 16;
+const TeletextCrop = {
+    ...Crop,
+    left: Crop.left + TeletextShift,
+    right: Crop.right - TeletextShift,
+};
 const urlParams = new URLSearchParams(window.location.search);
 
 let beebjitIncoming = false;
 
 // jsbeeb maps the keypad's Enter to the Master's keypad key, which a Model B lacks; Owlet has always made it Return.
-function keypadEnterAsReturn(event) {
-    if (event.code !== "NumpadEnter") return event;
-    return new Proxy(event, {
-        get: (target, property) => {
-            if (property === "code") return keyCodes.ENTER;
-            const value = target[property];
-            return typeof value === "function" ? value.bind(target) : value;
-        },
-    });
+const KeypadEnterAsReturn = [{host: "NUMPADENTER", key: "RETURN"}];
+
+/** What Sound needs of jsbeeb's audio, which outlives each machine, and of the machine that is playing on it. */
+class MachineAudio {
+    constructor(audio) {
+        this.audio = audio;
+        this.ready = Promise.resolve();
+        this.muted = true;
+        this.beeb = null;
+        this.fault = null;
+        // Called when the machine's own sound could not be set up, which is known only after it is playing.
+        this.onFault = null;
+    }
+
+    get audioContext() {
+        return this.audio.context;
+    }
+
+    get noAudio() {
+        return !this.audio.context || this.fault !== null;
+    }
+
+    get failure() {
+        return this.audio.state === AudioState.noWorklet
+            ? "No audio worklet API"
+            : (this.audio.reason ?? this.fault);
+    }
+
+    tryResume() {
+        return this.audio.resume();
+    }
+
+    play(beeb) {
+        this.beeb = beeb;
+        this.fault = null;
+        beeb.sound.muted = this.muted;
+        beeb.addEventListener("audiostate", ({state, reason}) => {
+            if (state !== AudioState.failed || beeb !== this.beeb) return;
+            this.fault = `The audio system could not be started (${reason})`;
+            this.onFault?.();
+        });
+    }
+
+    setMuted(muted) {
+        this.muted = muted;
+        if (this.beeb) this.beeb.sound.muted = muted;
+    }
+
+    mute() {
+        this.setMuted(true);
+    }
+
+    unmute() {
+        this.setMuted(false);
+    }
 }
 
 class ScreenResizer {
-    constructor(screen) {
-        this.screen = screen;
+    constructor(parent) {
+        this.parent = parent;
+        const {screen} = this;
         const origHeight = screen.height();
         const origWidth = screen.width();
         this.desiredAspectRatio = origWidth / origHeight;
@@ -45,16 +90,20 @@ class ScreenResizer {
         // The height at the bottom of the parent that a panel under the screen takes.
         this.reserved = 0;
         this.observer = new ResizeObserver(() => this.resizeScreen());
-        this.observer.observe(this.screen.parent()[0]);
+        this.observer.observe(this.parent[0]);
         this.resizeScreen();
+    }
+
+    get screen() {
+        return this.parent.find(".screen");
     }
 
     resizeScreen() {
         const InnerBorder = 0;
-        let width = Math.max(this.minWidth, this.screen.parent().innerWidth() - InnerBorder);
+        let width = Math.max(this.minWidth, this.parent.innerWidth() - InnerBorder);
         let height = Math.max(
             this.minHeight,
-            this.screen.parent().innerHeight() - InnerBorder - this.reserved,
+            this.parent.innerHeight() - InnerBorder - this.reserved,
         );
         if (width / height <= this.desiredAspectRatio) {
             height = width / this.desiredAspectRatio;
@@ -68,24 +117,14 @@ class ScreenResizer {
 export class Emulator {
     constructor(root) {
         this.root = root;
-        // bestCanvas puts a copy of the element in the page when it falls back to 2D, so everything that follows
-        // takes the element it hands back.
-        this.canvas = canvasLib.bestCanvas(this.root.find(".screen")[0], PassthroughFilter);
-        const screen = this.root.find(this.canvas.element);
-        this.picture = new Picture(this.canvas.fb32);
-        // The latest paint's video chip and rows, to paint them again when the picture changes in between.
+        const screenParent = this.root.find(".screen").parent();
+        // The latest whole frame's machine, the part of it the screen shows, and where the displayed area is in it.
         this.painted = null;
         this.beamShown = false;
         // The machine and cycle the beam was last painted at, so that a paused machine is not painted again.
         this.beamPaintedAt = null;
         this.emuStatus = document.getElementById("emu_status");
-        this.frames = 0;
-        this.frameSkip = 0;
-        this.resizer = new ScreenResizer(screen);
-        this.leftMargin = 115;
-        this.rightMargin = 130;
-        this.topMargin = 45;
-        this.bottomMargin = 30;
+        this.resizer = new ScreenResizer(screenParent);
         this.loopStart = 60680000;
         this.loopLength = 6000000 + 320000;
         this.state = null;
@@ -97,39 +136,35 @@ export class Emulator {
 
         this.setMachine(DefaultMachine, true);
 
-        this.audio = new AudioHandler({
-            cpuSpeed: this.model.cyclesPerSecond,
-            isAtom: false,
-            hasMusic5000: false,
-            noSeek: true,
-        });
-        this.sound = new Sound(this.audio);
+        this.audio = createAudio();
+        this.machineAudio = new MachineAudio(this.audio);
+        this.sound = new Sound(this.machineAudio);
+        this.machineAudio.onFault = () => this.sound.audioFailed();
         // Armed now, before the browser can start the audio of its own accord, which a link that asked for sound
         // wants and anything else does not.
         if (soundRequested(window.location.search)) this.sound.arm();
         this.sound.reconcile();
-        this.cpu = null;
-        this.cpuMachine = null;
-        this.keyboard = null;
+        this.beeb = null;
+        this.beebMachine = null;
+        // Added to the cycles the machine has run, for one given the state of another that had run for longer.
+        this.cyclesBefore = 0;
 
-        screen.mousemove(event => this.mouseMove(event));
-        screen.mouseleave(() => this.mouseLeave());
-        screen.keyup(event => this.keyUp(event.originalEvent));
-        screen.keydown(event => this.keyDown(event.originalEvent));
-        screen.blur(() => this.clearKeys());
+        screenParent.on("mousemove", ".screen", event => this.mouseMove(event));
+        screenParent.on("mouseleave", ".screen", () => this.mouseLeave());
+        // Ahead of the machine, which listens on the screen itself.
+        screenParent[0].addEventListener("keydown", event => this.keyDown(event), true);
         setInterval(this.timer.bind(this), 1000);
-        this.lastFrameTime = 0;
-        // Called after each animation frame's run, while something watches the machine.
+        // Called on each animation frame, while something watches the machine.
         this.onFrame = null;
-        // Called with the video chip and the part of its framebuffer shown, as each of this machine's paints is taken.
+        // Called with `painted` as each of this machine's frames is painted, and when a paused one is shown to the beam.
         this.onPaint = null;
         // Called when a program is about to start on a machine that has just booted, or has been given a saved state.
         this.onProgramStart = null;
-        this.onAnimFrame = _.bind(this.frameFunc, this);
+        this.onAnimFrame = () => this.frameFunc();
         this.ready = false;
         this.rebuilding = false;
-        // Builds that overlapped would hand the sound chip back and forth and could finish out of order, so each
-        // waits for the one before; each builds the machine chosen when it starts, so the last chosen is the last built.
+        // Builds that overlapped could finish out of order, so each waits for the one before; each builds the machine
+        // chosen when it starts, so the last chosen is the last built.
         this.initialise = oneAtATime(() => this.build());
     }
 
@@ -141,10 +176,15 @@ export class Emulator {
         if (machine === this.machine && gxr === this.useGxr) return false;
         this.machine = machine;
         this.useGxr = gxr;
-        this.model = models.findModel(machine);
+        this.model = findModel(machine);
         // A snapshot to loop back to is of the machine it was taken on.
         this.state = null;
         return true;
+    }
+
+    /** The screen's canvas, looked up as jsbeeb puts a copy in its place if WebGL fails having claimed it. */
+    get screen() {
+        return this.root.find(".screen")[0];
     }
 
     get hasGxr() {
@@ -152,73 +192,63 @@ export class Emulator {
         return this.useGxr && !this.model.isMaster;
     }
 
-    buildCpu() {
-        const emulator = this;
-        const video = new Video(
-            this.model.isMaster,
-            this.canvas.fb32.length,
-            // jsbeeb's video chip paints into a framebuffer of its own, so copy it over to the canvas's.
-            function (minx, miny, maxx, maxy, paintedTo) {
-                emulator.paint(this, minx, miny, maxx, maxy, paintedTo);
-            },
-        );
-        return new this.model.Cpu(this.model, {
-            ...nullIo({
-                video,
-                soundChip: this.audio.soundChip,
-                model: this.model,
-            }),
-            ddNoise: this.audio.ddNoise,
-            config: machineSpec({
-                keyLayout: "natural",
-                extraRoms: this.hasGxr ? ["gxr.rom"] : [],
-            }),
-        });
-    }
-
     async build() {
-        // The ROMs a machine is fitted with are fixed when it is built, so each initialise builds afresh.
-        // The new CPU is only swapped in once it is loaded and reset, so a frame never runs a half-built one.
-        // Building it hands the one sound chip to its scheduler, so the old CPU must not run in the meantime.
+        // The ROMs a machine is fitted with are fixed when it is built, so each initialise builds afresh. The last
+        // machine goes on until the new one is ready, and for good if the new one fails.
         this.rebuilding = true;
-        const bindings = chipBindings(this.audio.soundChip);
         const machine = Machines[this.machine];
         try {
-            const cpu = this.buildCpu();
-            await Promise.all([cpu.initialise(), this.audio.ddNoise.initialise()]);
-            this.clearKeys();
-            this.cpu = cpu;
-            this.cpuMachine = machine;
-            this.keyboard = new Keyboard({
-                processor: cpu,
-                inputEnabledFunction: () => false,
-                runningFunction: () => this.running,
-                keyLayout: "natural",
+            const beeb = await createBeeb({
+                canvas: this.screen,
+                model: this.machine,
+                start: false,
+                // Where the build copies jsbeeb's ROMs and sounds to.
+                assets: new URL(import.meta.env.BASE_URL, window.location.href).href,
+                audio: this.audio,
+                fittings: {extraRoms: this.hasGxr ? ["gxr.rom"] : []},
+                input: {
+                    keyLayout: KeyLayout.natural,
+                    keymap: this.model.isMaster ? [] : KeypadEnterAsReturn,
+                    gamepads: () => [],
+                    // Alt and a number types a character on some keyboards (# on a UK Mac), and is no shortcut here.
+                    keepShortcuts: ".screen",
+                },
+                display: {crop: Crop, replaceCanvas: true},
+                sound: {discNoise: false},
+                // With no discs, a command that looks for one leaves the drive's motor on.
+                loadWhileHidden: false,
             });
+            this.beeb?.destroy();
+            this.beeb = beeb;
+            this.beebMachine = machine;
+            this.cyclesBefore = 0;
+            this.machineAudio.play(beeb);
+            beeb.video.onFrame(frame => this.frame(beeb, frame));
+            beeb.addEventListener("error", ({error}) => {
+                this.pause();
+                reportError(error);
+            });
+            if (this.running) beeb.start();
             this.ready = true;
-        } catch (e) {
-            // The old CPU goes on, so it keeps the sound chip.
-            restoreChipBindings(this.audio.soundChip, bindings);
-            throw e;
         } finally {
             this.rebuilding = false;
         }
     }
 
     get cyclesPerSecond() {
-        return this.cpu.model.cyclesPerSecond;
+        return this.model.cyclesPerSecond;
     }
 
     get totalCycles() {
-        return totalCycles(this.cpu);
+        return this.cyclesBefore + this.beeb.cycles;
     }
 
     setTotalCycles(cycles) {
-        setTotalCycles(this.cpu, cycles);
+        this.cyclesBefore = cycles - this.beeb.cycles;
     }
 
     timer() {
-        if (this.cpu && !beebjitIncoming && !this.showCoords) {
+        if (this.beeb && !beebjitIncoming && !this.showCoords) {
             this.emuStatus.textContent = `${Math.floor(this.totalCycles / this.cyclesPerSecond)} s`;
         }
     }
@@ -227,19 +257,21 @@ export class Emulator {
         if (this.running) return;
         this.running = true;
         this.sound.setRunning(true);
-        requestAnimationFrame(this.onAnimFrame);
+        this.beeb?.start();
+        this.animate();
         this.onRunningChange?.(true);
     }
 
     pause() {
         this.running = false;
+        this.beeb?.pause();
         this.sound.setRunning(false);
         this.onRunningChange?.(false);
     }
 
     async beebjit(tokenised) {
         this.pause();
-        const processor = this.cpu;
+        const {beeb} = this;
 
         beebjitIncoming = true;
 
@@ -263,12 +295,12 @@ export class Emulator {
         beebjitIncoming = false;
         this.state = await response.json();
         // The machine may have been replaced meanwhile, and the snapshot is of a Model B, not the new one's to load.
-        if (processor !== this.cpu) {
+        if (beeb !== this.beeb) {
             clearInterval(counterInterval);
             return;
         }
         const t0 = performance.now();
-        this.snapshot.load(this.state, this.cpu);
+        this.snapshot.load(this.state, this.beeb);
         this.onProgramStart?.();
         this.loopStart = this.cyclesPerSecond * 60 * 60 * 3; // 3 hours
         this.setTotalCycles(this.loopStart);
@@ -285,51 +317,52 @@ export class Emulator {
     }
 
     async runProgram(tokenised) {
-        // A CPU that is being replaced must not run, as the new one has taken the sound chip's scheduler.
         if (!this.ready || this.rebuilding) return;
-        this.cpu.reset(true);
-        const processor = this.cpu;
-        await processor.execute(this.cpuMachine.startCycles);
+        const {beeb} = this;
+        beeb.pause();
+        beeb.reset({hard: true});
+        this.cyclesBefore = -beeb.cycles;
+        await beeb.run(this.beebMachine.startCycles);
         // The machine may have been replaced meanwhile, and the program is not the new one's to run.
-        if (processor !== this.cpu) return;
+        if (beeb !== this.beeb) return;
         this.onProgramStart?.();
-        const page = processor.readmem(0x18) << 8;
-        for (let i = 0; i < tokenised.length; ++i) {
-            processor.writemem(page + i, tokenised.charCodeAt(i));
-        }
-        // Set VARTOP (0x12/3) and TOP(0x02/3)
-        const end = page + tokenised.length;
-        const endLow = end & 0xff;
-        const endHigh = (end >>> 8) & 0xff;
-        processor.writemem(0x02, endLow);
-        processor.writemem(0x03, endHigh);
-        processor.writemem(0x12, endLow);
-        processor.writemem(0x13, endHigh);
+        installBasic(tokenised, {
+            readByte: beeb.memory.peek,
+            writeByte: (address, value) => beeb.memory.write(address, [value]),
+        });
         this.writeToKeyboardBuffer("RUN\r");
-        this.start();
+        if (this.running) beeb.start();
+        else this.start();
     }
 
     writeToKeyboardBuffer(text) {
-        const processor = this.cpu;
+        const {memory} = this.beeb;
         const keyboardBuffer = 0x0300; // BBC Micro OS 1.20
-        const IBPaddress = this.cpuMachine.keyboardWritePointer;
-        let inputBufferPointer = processor.readmem(IBPaddress);
+        const IBPaddress = this.beebMachine.keyboardWritePointer;
+        let inputBufferPointer = memory.peek(IBPaddress);
         for (let a = 0; a < text.length; a++) {
-            processor.writemem(keyboardBuffer + inputBufferPointer, text.charCodeAt(a));
+            memory.write(keyboardBuffer + inputBufferPointer, [text.charCodeAt(a)]);
             inputBufferPointer++;
             if (inputBufferPointer > 0xff) {
                 inputBufferPointer = 0xe0;
             }
         }
-        processor.writemem(IBPaddress, inputBufferPointer);
+        memory.write(IBPaddress, [inputBufferPointer]);
     }
 
-    frameFunc(now) {
+    /** Has frameFunc called on each animation frame from now on. */
+    animate() {
+        if (this.animating) return;
+        this.animating = true;
+        requestAnimationFrame(this.onAnimFrame);
+    }
+
+    frameFunc() {
         requestAnimationFrame(this.onAnimFrame);
         // Take snapshot
         if (this.loop && !this.state && this.totalCycles >= this.loopStart) {
             this.pause();
-            this.state = this.snapshot.save(this.cpu).state;
+            this.state = this.snapshot.save(this.beeb).state;
             this.start();
             console.log("snapshot taken at " + this.totalCycles + " cycles");
         }
@@ -337,26 +370,11 @@ export class Emulator {
         // Loop back
         if (this.loop && this.state && this.totalCycles >= this.loopStart + this.loopLength) {
             this.pause();
-            this.snapshot.load(this.state, this.cpu);
+            this.snapshot.load(this.state, this.beeb);
             this.setTotalCycles(this.loopStart);
             this.start();
         }
 
-        if (this.running && !this.rebuilding && this.lastFrameTime !== 0) {
-            const sinceLast = now - this.lastFrameTime;
-            let cycles = ((sinceLast * this.cyclesPerSecond) / 1000) | 0;
-            cycles = Math.min(cycles, this.cyclesPerSecond * MaxSecondsPerFrame);
-            try {
-                if (!this.cpu.execute(cycles)) {
-                    this.pause(); // TODO: breakpoint
-                }
-            } catch (e) {
-                this.pause();
-                console.log(`Emulator stopped at PC=${this.cpu.pc.toString(16)}`);
-                throw e;
-            }
-        }
-        this.lastFrameTime = now;
         this.paintBeam();
         if (this.onFrame) this.onFrame();
     }
@@ -381,57 +399,38 @@ export class Emulator {
         this.beamShown = shown;
         this.beamPaintedAt = null;
         if (shown) this.paintBeam();
-        else if (this.picture.restoreWholeField()) this.present();
+        else this.beeb?.video.showWholeFrame();
     }
 
     paintBeam() {
-        if (!this.beamShown || this.running || !this.cpu || this.rebuilding) return;
-        const at = {cpu: this.cpu, cycles: this.totalCycles};
-        if (at.cpu === this.beamPaintedAt?.cpu && at.cycles === this.beamPaintedAt.cycles) return;
+        if (!this.beamShown || this.running || !this.beeb || this.rebuilding) return;
+        const {beeb} = this;
+        const at = {beeb, cycles: beeb.cycles};
+        if (at.beeb === this.beamPaintedAt?.beeb && at.cycles === this.beamPaintedAt.cycles) return;
         this.beamPaintedAt = at;
-        this.cpu.video.debugPaint();
+        beeb.video.paintToBeam();
+        if (this.painted?.beeb === beeb) this.onPaint?.(this.painted);
     }
 
-    paint(video, minx, miny, maxx, maxy, paintedTo) {
-        if (paintedTo === undefined) {
-            this.frames++;
-            if (this.frames < this.frameSkip) return;
-            this.frames = 0;
-        }
-        this.picture.take(video, miny, maxy, paintedTo);
-        this.painted = {video, minx, miny, maxx, maxy};
-        if (video === this.cpu?.video) this.onPaint?.(video, this.shownArea);
-        this.present();
-    }
-
-    /** The part of the video chip's framebuffer the screen shows, edge to edge, as of the latest paint. */
-    get shownArea() {
-        if (!this.painted) return null;
-        const {video, minx, miny, maxx, maxy} = this.painted;
-        const teletextAdjustX = video.teletextMode ? 15 : 0;
-        return {
-            left: minx + this.leftMargin + teletextAdjustX,
-            top: miny + this.topMargin,
-            right: maxx - this.rightMargin + teletextAdjustX,
-            bottom: maxy - this.bottomMargin,
+    frame(beeb, {minx, miny, maxx, maxy, displayed}) {
+        if (beeb !== this.beeb) return;
+        if (displayed) beeb.video.crop = displayed.teletext ? TeletextCrop : Crop;
+        const {left, top, right, bottom} = beeb.video.crop;
+        this.painted = {
+            beeb,
+            shown: {left: minx + left, top: miny + top, right: maxx - right, bottom: maxy - bottom},
+            area: displayed,
         };
+        this.onPaint?.(this.painted);
     }
 
-    present() {
-        const {video} = this.painted;
-        const {left, top, right, bottom} = this.shownArea;
-        this.canvas.paint(left, top, right, bottom, {
-            fields: 1,
-            lineBaseEven: video.lineBaseEven,
-            lineBaseOdd: video.lineBaseOdd,
-            phaseBaseEven: video.phaseBaseEven,
-            phaseBaseOdd: video.phaseBaseOdd,
-            lineGrid: video.lineGrid,
-        });
+    /** The part of the machine's 1024 by 625 picture the screen shows, edge to edge, as of the latest whole frame. */
+    get shownArea() {
+        return this.painted?.shown ?? null;
     }
 
     keyDown(event) {
-        if (!this.keyboard) return;
+        if (!event.target.closest(".screen")) return;
         // A keypad Home, with Num Lock off, is "Numpad7" by code but "Home" by key.
         if (
             this.running &&
@@ -440,13 +439,8 @@ export class Emulator {
         ) {
             this.pause();
             event.preventDefault();
-            return;
+            event.stopPropagation();
         }
-        this.keyboard.keyDown(this.cpu.model.isMaster ? event : keypadEnterAsReturn(event));
-    }
-
-    clearKeys() {
-        if (this.keyboard) this.keyboard.clearKeys();
     }
 
     mouseLeave() {
@@ -455,11 +449,10 @@ export class Emulator {
     }
 
     mouseMove(event) {
-        if (!this.cpu) return;
+        if (!this.beeb) return;
         this.showCoords = true;
-        const processor = this.cpu;
         const screen = this.root.find(".screen");
-        let screenMode = processor.readmem(0x0355);
+        let screenMode = this.beeb.memory.peek(0x0355);
         let W;
         let H;
         let graphicsMode = true;
@@ -514,10 +507,5 @@ export class Emulator {
             html += ` &nbsp; Graphics: (${x},${y})`;
         }
         this.emuStatus.innerHTML = html;
-    }
-
-    keyUp(event) {
-        if (this.keyboard)
-            this.keyboard.keyUp(this.cpu.model.isMaster ? event : keypadEnterAsReturn(event));
     }
 }

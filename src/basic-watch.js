@@ -15,8 +15,7 @@ import {
     romTitle,
     TextPointerBase,
     TextPointerOffset,
-} from "jsbeeb/src/basic-state";
-import {totalCycles} from "./cycles";
+} from "jsbeeb/basic";
 import {keywords} from "./tokens";
 
 const LineHeaderBytes = 4;
@@ -359,12 +358,16 @@ class HandledErrors {
     }
 }
 
+const RomBytes = 0x4000;
+// Enough of a ROM to have its title in.
+const RomHeaderBytes = 0x100;
+
 /** The wait for Shift that paged mode (`VDU 14`) makes the MOS do after each screenful, or null. */
-function pagedWait(cpu) {
-    const peek = address => cpu.peekmemAsLanguage(address);
+function pagedWait(machine) {
+    const {peek} = machine.memory;
     if (!(peek(VduStatus) & PagedModeBit)) return null;
-    const waiting = PagedWaitReturns[cpu.model.isMaster ? "Master" : "B"];
-    for (let at = cpu.s + 1; at < 0xff; ++at)
+    const waiting = PagedWaitReturns[machine.model.isMaster ? "Master" : "B"];
+    for (let at = machine.registers().s + 1; at < 0xff; ++at)
         if (word(peek, StackPage + at) === waiting) return {kind: "paged mode", keyword: null};
     return null;
 }
@@ -372,7 +375,7 @@ function pagedWait(cpu) {
 export class BasicWatch {
     constructor() {
         this.language = null;
-        this.cpu = null;
+        this.machine = null;
         this.hook = null;
         this.interruptHook = null;
         this.written = 0;
@@ -385,7 +388,7 @@ export class BasicWatch {
     }
 
     /**
-     * Starts noting which resident integers get written, on `cpu`'s write hook (jsbeeb's own, which sends every write
+     * Starts noting which resident integers get written, on `machine`'s write hook (jsbeeb's own, which sends every write
      * the machine makes through a slower path while it is attached). A write to a resident integer is the program's:
      * the OS or BASIC set them all before the program starts, and RUN, CLEAR, NEW and CHAIN leave them be. Those
      * written before this call are unknown, so those not at their start value stand in for them (see restart). It also
@@ -395,20 +398,20 @@ export class BasicWatch {
      * gone from BASIC's workspace once the handler runs; notes where its text pointer was last whole (see settled); and
      * notes whether BASIC has moved on through the program, which it does by writing its text pointer at each statement.
      */
-    track(cpu) {
-        if (this.cpu === cpu) return;
+    track(machine) {
+        if (this.machine === machine) return;
         this.untrack();
-        this.cpu = cpu;
-        const peek = address => cpu.peekmemAsLanguage(address);
-        this.hook = cpu.debugWrite.add((address, value) => {
+        this.machine = machine;
+        const {peek} = machine.memory;
+        this.hook = machine.debug.onWrite((address, value, pc) => {
             if (address >= ResidentFirstByte && address <= ResidentLastByte)
                 this.written |= residentBit(address);
-            else if (address === ErrorBlockHigh && cpu.pc >= MosStart)
+            else if (address === ErrorBlockHigh && pc >= MosStart)
                 this.noteError(peek, peek(ErrorBlockPointer) | (value << 8));
             else if (address >= TextPointerOffset && address <= TextPointerHigh)
-                this.notePointer(cpu, peek, address, value);
+                this.notePointer(machine, peek, address, value, pc);
         });
-        this.interruptHook = cpu.debugInterrupt.add(() => this.noteInterrupt(cpu));
+        this.interruptHook = machine.debug.onInterrupt(() => this.noteInterrupt(machine));
         this.restart();
     }
 
@@ -416,7 +419,7 @@ export class BasicWatch {
     untrack() {
         this.hook?.remove();
         this.interruptHook?.remove();
-        this.cpu = null;
+        this.machine = null;
         this.hook = null;
         this.interruptHook = null;
         this.written = 0;
@@ -424,14 +427,14 @@ export class BasicWatch {
         this.forgetPointer();
     }
 
-    notePointer(cpu, peek, address, value) {
-        const cycles = totalCycles(cpu);
+    notePointer(machine, peek, address, value, pc) {
+        const cycles = machine.cycles;
         if (cycles - this.pointerWritten > PointerWritingCycles && !this.mayBeTorn(cycles))
             this.lastWhole = textReading(peek, peek(TextPointerOffset));
         this.pointerWritten = cycles;
         this.interruptedAt = null;
         if (address === TextPointerOffset) this.movedOn = true;
-        if (address === TextPointerOffset && cpu.pc === this.language?.statementRead) {
+        if (address === TextPointerOffset && pc === this.language?.statementRead) {
             this.lastWhole = textReading(peek, value);
             this.noteStatement(peek(TextPointerHigh));
         } else if (address === TextPointerHigh && value === InputBufferPage)
@@ -494,8 +497,8 @@ export class BasicWatch {
     }
 
     /** An interrupt is starting, which may have come between BASIC's writes to its text pointer. */
-    noteInterrupt(cpu) {
-        const cycles = totalCycles(cpu);
+    noteInterrupt(machine) {
+        const cycles = machine.cycles;
         if (this.mayBeTorn(cycles) || cycles - this.pointerWritten <= PointerWritingCycles)
             this.interruptedAt = cycles;
     }
@@ -520,24 +523,24 @@ export class BasicWatch {
         this.forgetErrors();
         this.forgetPointer();
         this.forgetMoving();
-        if (!this.cpu) return;
-        const residents = readResidentIntegers(address => this.cpu.peekmemAsLanguage(address));
+        if (!this.machine) return;
+        const residents = readResidentIntegers(this.machine.memory.peek);
         residents.forEach((resident, index) => {
             if (notAtStart(resident)) this.written |= 1 << index;
         });
     }
 
     /** The language ROM, looked at again only when the machine or the language changes. */
-    currentLanguage(cpu) {
-        const peek = address => cpu.peekmemAsLanguage(address);
-        const bank = cpu.bankPagedBy(peek(LanguageRomNumber));
-        const rom = cpu.romBank(bank);
-        const title = romTitle(rom);
+    currentLanguage(machine) {
+        const {peek} = machine.memory;
+        const bank = machine.memory.bankPagedBy(peek(LanguageRomNumber));
+        const romBytes = length => machine.memory.peekRange(RomStart, length, {bank});
+        const title = romTitle(romBytes(RomHeaderBytes));
         const known = this.language;
-        if (known?.cpu !== cpu || known.bank !== bank || known.title !== title) {
-            const basic = basicRom(rom);
+        if (known?.machine !== machine || known.bank !== bank || known.title !== title) {
+            const basic = basicRom(romBytes(RomBytes));
             this.language = {
-                cpu,
+                machine,
                 bank,
                 title,
                 basic: basic !== null,
@@ -555,15 +558,15 @@ export class BasicWatch {
      * at the prompt after (see errorAtPrompt) or null, the errors ON ERROR handlers have taken in this run (see
      * handledErrors), and its variables.
      */
-    read(cpu) {
-        this.track(cpu);
-        const {basic, title, keywords} = this.currentLanguage(cpu);
+    read(machine) {
+        this.track(machine);
+        const {basic, title, keywords} = this.currentLanguage(machine);
         if (!basic) return {basic, title};
-        const peek = address => cpu.peekmemAsLanguage(address);
+        const {peek} = machine.memory;
         const {page, reading: sampled} = readPointers(peek);
-        const reading = this.settled(cpu, sampled);
+        const reading = this.settled(machine, sampled);
         const line = lineHolding(peek, page, reading);
-        const stalled = this.stalledSinceLastRead(cpu);
+        const stalled = this.stalledSinceLastRead(machine);
         return {
             basic,
             title,
@@ -572,7 +575,9 @@ export class BasicWatch {
                 bytes: lineBytes(peek, line),
                 offset: reading - line.start - LineHeaderBytes,
             },
-            wait: line && this.waitFor(pagedWait(cpu) ?? readWait(cpu, line, keywords), stalled),
+            wait:
+                line &&
+                this.waitFor(pagedWait(machine) ?? readWait(machine, line, keywords), stalled),
             error: line ? null : this.errorAtPrompt(peek, page, keywords),
             handled: this.handledErrors(keywords),
             residents: writtenResidentIntegers(readResidentIntegers(peek), this.written),
@@ -596,8 +601,8 @@ export class BasicWatch {
      * Whether BASIC has not moved on since the last read that came after the machine had run, as it does not while it
      * waits; as it was then while the machine has not run since, as while it is paused.
      */
-    stalledSinceLastRead(cpu) {
-        const cycles = totalCycles(cpu);
+    stalledSinceLastRead(machine) {
+        const cycles = machine.cycles;
         if (cycles !== this.readAt) {
             this.stalled = !this.movedOn;
             this.movedOn = false;
@@ -615,8 +620,8 @@ export class BasicWatch {
      * writes it again or the interrupt is surely over; and, as the hooks note, just before BASIC starts writing it
      * again after a while with no such interrupt, and as a statement starts.
      */
-    settled(cpu, sampled) {
-        const cycles = totalCycles(cpu);
+    settled(machine, sampled) {
+        const cycles = machine.cycles;
         const whole =
             cycles - this.pointerWritten > PointerWritingCycles && !this.mayBeTorn(cycles);
         return whole ? sampled : (this.lastWhole ?? sampled);

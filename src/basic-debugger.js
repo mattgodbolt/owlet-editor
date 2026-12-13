@@ -206,9 +206,9 @@ export class BasicDebugger {
     }
 
     update() {
-        const {cpu} = this.emulator;
-        if (!cpu || this.emulator.rebuilding) return;
-        const state = this.watch.read(cpu);
+        const {beeb} = this.emulator;
+        if (!beeb || this.emulator.rebuilding) return;
+        const state = this.watch.read(beeb);
         const line = state.line ?? state.error?.line;
         const range = state.basic && line ? statementAt(this.statements(), line) : null;
         const mark = state.error ? markFor(state.error) : "running";

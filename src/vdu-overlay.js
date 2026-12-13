@@ -270,7 +270,7 @@ export class VduOverlay {
         if (on === this.on) return;
         this.on = on;
         this.forget();
-        this.emulator.onPaint = on ? (video, shown) => this.read(video, shown) : null;
+        this.emulator.onPaint = on ? painted => this.read(painted) : null;
         if (on) this.update();
         else this.hide();
     }
@@ -284,33 +284,26 @@ export class VduOverlay {
         this.drawn = null;
     }
 
-    read(video, shown) {
-        const peek = address => this.emulator.cpu.peekmemAsLanguage(address);
-        const area = video.displayedArea();
-        this.painted = {
-            video,
-            shown,
-            state: readVduState(peek),
-            area,
-        };
+    read({beeb, shown, area}) {
+        this.painted = {beeb, shown, area, state: readVduState(beeb.memory.peek)};
     }
 
     /** Draws the marks again if the machine, the picture or the screen's place has changed; a cheap check otherwise. */
     update() {
         if (!this.on) return;
-        const {cpu, rebuilding, painted: picture} = this.emulator;
+        const {beeb, rebuilding, painted: picture} = this.emulator;
         // A machine that has just been replaced shows the last one's picture until it paints its own.
-        if (!cpu || rebuilding || picture?.video !== cpu.video) {
+        if (!beeb || rebuilding || picture?.beeb !== beeb) {
             this.painted = null;
             return this.hide();
         }
         // Read here only until a paint of this machine has been taken, so a paused machine shows its last paint.
-        if (this.painted?.video !== cpu.video) this.read(cpu.video, this.emulator.shownArea);
+        if (this.painted?.beeb !== beeb) this.read(picture);
         this.draw(this.painted);
     }
 
     draw({state, area, shown}) {
-        const screen = this.emulator.canvas.element;
+        const screen = this.emulator.screen;
         const parent = this.canvas.parentElement;
         const rect = screen.getBoundingClientRect();
         const origin = parent.getBoundingClientRect();
