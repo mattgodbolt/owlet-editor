@@ -238,17 +238,26 @@ canvas.screen-overlay {
   }
 }
 
-// An unseen copy of the longest label keeps the button the same width in every state.
+// Unseen copies of the two labels of the usual loop keep the button the same width whichever it shows. "Click for
+// sound" is not allowed for: the page only says it when a link asked for sound, and then the button widens once.
 #sound-label {
   display: inline-block;
   text-align: center;
 
+  &::before,
   &::after {
-    content: "Click for sound";
     display: block;
     height: 0;
     overflow: hidden;
     visibility: hidden;
+  }
+
+  &::before {
+    content: "Sound on";
+  }
+
+  &::after {
+    content: "Sound off";
   }
 }
 
