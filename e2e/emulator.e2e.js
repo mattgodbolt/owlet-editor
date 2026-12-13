@@ -70,3 +70,26 @@ test("the time run counts on from where it is set, and from nothing at Run", asy
     expect(after).toBe(set + ran);
     expect(fresh).toBeLessThan(CyclesPerSecond);
 });
+
+test("the machine waits in a hidden tab, even after a command has left a disc motor on", async ({
+    page,
+    baseURL,
+}) => {
+    await open(page, baseURL, ["*CAT", "REPEAT UNTIL FALSE"].join("\n"));
+    const cycles = () => page.evaluate(() => window.theEmulator.beeb.cycles);
+    const motorOn = () =>
+        page.evaluate(() => window.theEmulator.beeb.processor.fdc.motorOn.includes(true));
+    await expect.poll(motorOn).toBe(true);
+
+    const setVisibility = state =>
+        page.evaluate(state => {
+            Object.defineProperty(document, "visibilityState", {configurable: true, value: state});
+            document.dispatchEvent(new Event("visibilitychange"));
+        }, state);
+    await setVisibility("hidden");
+    const hidden = await cycles();
+    await page.waitForTimeout(500);
+    expect(await cycles()).toBe(hidden);
+    await setVisibility("visible");
+    await expect.poll(cycles).toBeGreaterThan(hidden);
+});

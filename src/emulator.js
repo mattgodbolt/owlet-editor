@@ -215,6 +215,8 @@ export class Emulator {
                 },
                 display: {crop: Crop, replaceCanvas: true},
                 sound: {discNoise: false},
+                // With no discs, a command that looks for one leaves the drive's motor on.
+                loadWhileHidden: false,
             });
             this.beeb?.destroy();
             this.beeb = beeb;
