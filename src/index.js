@@ -116,7 +116,7 @@ async function initialise() {
     if (t) {
         const $logo = $("#logo");
         $logo.attr("src", logo);
-        $logo.attr("height", "48px");
+        $logo.css("height", "48px");
         $logo.attr("alt", "BBC Microbot gallery");
         const link = document.querySelector("link[rel*='icon']") || document.createElement("link");
         link.type = "image/x-icon";
