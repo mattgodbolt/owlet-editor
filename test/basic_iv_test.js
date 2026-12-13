@@ -4,7 +4,7 @@ import {editor} from "monaco-editor/editor/editor.api";
 import {getSyntaxMarkers, getWarnings, registerBbcBasicLanguage} from "../src/bbcbasic";
 import {completionContext} from "../src/completions";
 import {BasicIIDialect, BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
-import {programProblems, readLines} from "../src/parser/highlight";
+import {highlightLine, programProblems, readLines} from "../src/parser/highlight";
 import {lexLine, romBytes} from "../src/parser/lexer";
 import {
     MasterTokens,
@@ -385,8 +385,22 @@ describe("BASIC IV", () => {
                 getSyntaxMarkers(text, dialect).map(m => [m.startColumn, m.endColumn, m.message]),
             ).toEqual([[startColumn, endColumn, message]]);
         });
+        it.each([["NEWER=1"], ["OLDER=1"]])(
+            "should be red while %j is typed only where it is the bare NEW or OLD",
+            full => {
+                const red = Array.from({length: full.length}, (_, i) => i + 1)
+                    .filter(length =>
+                        highlightLine(full.slice(0, length), dialect, false, length).tokens.some(
+                            token => token.type.includes("invalid"),
+                        ),
+                    )
+                    .map(length => full.slice(0, length));
+                expect(red).toEqual([full.slice(0, 3)]);
+            },
+        );
         it.each([
             ["NEWLY=1"],
+            ["NEWER=1"],
             ["OLDER=1"],
             ["NEW1=1"],
             ["NEW_X=1"],
