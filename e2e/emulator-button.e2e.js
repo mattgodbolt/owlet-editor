@@ -51,13 +51,21 @@ for (const [name, viewport] of Object.entries(Viewports)) {
             await expect(page.locator("#play-pause")).toHaveClass(/play/);
             expect(await emulator()).toEqual(running);
 
-            const states = [];
+            // "Click for sound" only comes from a link that asked for sound, so it is not allowed for: the button is
+            // the width of "Sound on" and "Sound off", and may widen once while it says the longer words.
+            const states = {};
             for (const state of SoundStates) {
                 await page.evaluate(state => window.theEmulator.sound.setState(state), state);
                 await expect(page.locator("#sound")).toHaveAttribute("data-state", state);
-                states.push(await sound());
+                states[state] = await sound();
             }
-            expect(states).toEqual(states.map(() => states[0]));
+            const {armed, ...usual} = states;
+            expect(usual).toEqual({off: usual.off, on: usual.off, unavailable: usual.off});
+            if (await page.locator("#sound-label").isVisible()) {
+                expect(armed.width).toBeGreaterThan(usual.off.width);
+            } else {
+                expect(armed).toEqual(usual.off);
+            }
         });
     });
 }
