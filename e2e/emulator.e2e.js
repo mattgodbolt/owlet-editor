@@ -1,30 +1,15 @@
 import {expect, test} from "@playwright/test";
+import {openRunning} from "./open-running.js";
 
 const Program = ["A%=GET", "REPEAT UNTIL FALSE"].join("\n");
 const AsciiHash = 35;
 const ResidentA = 0x0404;
-const ResidentB = 0x0408;
-const Started = 90;
 const CyclesPerSecond = 2000000;
 
-const peek = (page, address) =>
-    page.evaluate(address => window.theEmulator?.beeb?.memory.peek(address), address);
-
-/** Opens `program`, and waits until it is running: the page builds a machine before the one it runs it on. */
-const open = async (page, baseURL, program) => {
-    await page.route(
-        url => url.origin !== new URL(baseURL).origin,
-        route => route.abort(),
-    );
-    await page.goto(
-        `/#${encodeURIComponent(JSON.stringify({v: 1, program: `B%=${Started}\n${program}`}))}`,
-    );
-    await expect.poll(() => peek(page, ResidentB)).toBe(Started);
-};
 const running = page => page.evaluate(() => window.theEmulator.beeb.running);
 
 test("a character typed with Alt and a number reaches the program", async ({page, baseURL}) => {
-    await open(page, baseURL, Program);
+    await openRunning(page, baseURL, Program);
     await page.locator(".screen").focus();
     const typed = () =>
         page.evaluate(async address => {
@@ -44,7 +29,7 @@ test("Ctrl+Home pauses from the screen, and is left alone in the debugger beside
     page,
     baseURL,
 }) => {
-    await open(page, baseURL, Program);
+    await openRunning(page, baseURL, Program);
     await page.getByRole("button", {name: "Debug BASIC"}).click();
     await page.getByRole("button", {name: "Show beam"}).focus();
     await page.keyboard.press("Control+Home");
@@ -58,7 +43,7 @@ test("the time run counts on from where it is set, and from nothing at Run", asy
     page,
     baseURL,
 }) => {
-    await open(page, baseURL, Program);
+    await openRunning(page, baseURL, Program);
     const {set, after, ran, fresh} = await page.evaluate(async () => {
         const emulator = window.theEmulator;
         emulator.pause();
@@ -87,7 +72,7 @@ for (const [motor, command] of [
         page,
         baseURL,
     }) => {
-        await open(page, baseURL, [command, "REPEAT UNTIL FALSE"].join("\n"));
+        await openRunning(page, baseURL, [command, "REPEAT UNTIL FALSE"].join("\n"));
         const cycles = () => page.evaluate(() => window.theEmulator.beeb.cycles);
         // *CAT never returns, as it waits for a disc, so this allows for the motor to have come on.
         const opened = await cycles();

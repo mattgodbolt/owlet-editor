@@ -1,6 +1,5 @@
 import {expect, test} from "@playwright/test";
-
-const link = program => `/#${encodeURIComponent(JSON.stringify({v: 1, program}))}`;
+import {openRunning} from "./open-running.js";
 
 test.describe("the emulator button", () => {
     test("is named for whether the emulator is running, even when it stops itself", async ({
@@ -8,11 +7,7 @@ test.describe("the emulator button", () => {
         baseURL,
     }) => {
         // Sending to beebjit pauses the emulator, and a failed request leaves it paused with the screen still shown.
-        await page.route(
-            url => url.origin !== new URL(baseURL).origin,
-            route => route.abort(),
-        );
-        await page.goto(link('10 PRINT "HELLO"'));
+        await openRunning(page, baseURL, 'PRINT "HELLO"');
         const button = running =>
             page.getByRole("button", {
                 name: running ? "Pause the emulator" : "Resume the emulator",
