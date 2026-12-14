@@ -31,7 +31,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Always run linters before committing to fix formatting issues automatically.
 
-## GitHub comments written by Claude
+## GitHub comments written by agents
 - This section is for any agent that posts to GitHub through a person's own login because it has no account of its own
   (Claude Code and any subagent it starts, or another coding agent), with `gh` or a token in the session. Such a post
   looks like the person wrote it, so every comment, review, issue and pull request description starts with a first
