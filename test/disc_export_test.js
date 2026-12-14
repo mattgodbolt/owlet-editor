@@ -4,7 +4,6 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {afterAll, describe, expect, it} from "vitest";
-import {toSsdOrDsd} from "jsbeeb/src/disc";
 import {MainView, readRange, ShadowView} from "../src/memory-range";
 import {discImage, screenDump} from "../src/disc-export";
 import {blankDisc} from "./blank_disc";
@@ -254,11 +253,10 @@ describe("The exported disc's PROGRAM file", () => {
     async function realSave({machine, extraRoms}) {
         const session = await booted(machine, extraRoms);
         await session.media.loadDisc({name: "real.ssd", bytes: blankDisc()});
-        const {disc} = session.processor.fdc.drives[0];
         await session.loadBasic(`10 ${Hello}`);
         await session.type('SAVE "PROGRAM"');
         await session.runUntilPrompt();
-        return {session, entry: catalogued(toSsdOrDsd(disc, {force: true}), "PROGRAM")};
+        return {session, entry: catalogued(session.media.saveDisc().bytes, "PROGRAM")};
     }
 
     for (const {name, machine, extraRoms, page, exec} of SavingMachines) {
