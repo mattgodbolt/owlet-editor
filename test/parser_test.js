@@ -1270,6 +1270,9 @@ describe.each([
     const statements = dialect.keywords.filter(kw => canStartStatement(dialect, kw));
     const values = dialect.keywords.filter(kw => kw.flags & Flags.Expr);
     const problemCount = text => readLines(text, dialect)[0].problems.length;
+    // A string value given to the number A= is marked as stricter than the ROM, though read.
+    const errorCount = text =>
+        readLines(text, dialect)[0].problems.filter(problem => !problem.stricter).length;
     const spellings = rows => [...new Set(rows.map(kw => kw.keyword))].sort();
 
     // The statements read as far as their end of line with no rule: DATA and REM are text.
@@ -1306,7 +1309,7 @@ describe.each([
         const unread = values.filter(
             kw =>
                 !Infix.includes(kw.keyword) &&
-                operands.every(operand => problemCount(`A=${kw.keyword}${operand}`) > 0),
+                operands.every(operand => errorCount(`A=${kw.keyword}${operand}`) > 0),
         );
         assert.deepStrictEqual(spellings(unread), []);
         for (const keyword of Infix)
@@ -1471,10 +1474,10 @@ describe("Type mismatches", () => {
         ["X=FNa$+1", []],
         ['X=FNf("A")+1', []],
         ["X=FNf(A$)*2", []],
-        ['X=FNf(1)+"A"', []],
+        ['X=FNf(1)+"A"', ["="]],
         ['X=FNf("A")DIV 2', []],
         ["X=EVAL A$+1", []],
-        ["X=EVAL A$+B$", []],
+        ["X=EVAL A$+B$", ["="]],
         ["PRINT TIME$+1", []],
         ["X=ABS TIME", []],
         ["X=INSTR(A$,B$)+1", []],
@@ -1494,6 +1497,142 @@ describe("Type mismatches", () => {
     ])("%s should mark %j", (text, expected) => {
         assert.deepStrictEqual(marked(text), expected);
     });
+
+    // An assignment that gives a string to a number or a number to a string is marked at its =, wherever it stands in the
+    // line and whatever its target (#464). The ROM answer for each row is in the pull request.
+    it.each([
+        "A=B$",
+        'A%=LEFT$("bade",3)',
+        "LETA=STR$FNn",
+        "D(1)=B$",
+        'D%(1)="x"',
+        "@%=B$",
+        "A$=1",
+        'A$=ASC""',
+        "LETA$=TIME",
+        "D$(1)=A",
+        "A$=-1",
+        '!80=LEFT$("bade",3)',
+        "LET?99=STR$FNn",
+        "!@%=B$",
+        "@%?4=B$",
+        'A?1="x"',
+        "A!B=B$",
+        "!A?1=B$",
+        "LET$@%=FNn+7",
+        "$M=1",
+        "LET$M=FNn+7",
+        "$(M+1)=A",
+        "TIME=B$",
+        'HIMEM="x"',
+        'LOMEM=LEFT$("a",1)',
+        "PAGE=B$",
+        "PTR#0=B$",
+        'IFA ELSE a=FNs+"x"',
+        'A=1:IFA A="x"',
+        'IFA THEN A="x"',
+        'REPEAT A="x"',
+        "X=1:A=B$",
+        "IF1THENX=1ELSEA=B$",
+        "ON1GOTO40ELSEA=B$",
+        "ONERRORA=B$",
+        "FORI=B$TO1",
+        'FORI%="x"TO2',
+    ])("%s should mark its =", text => {
+        const equals = marked(text).filter(mark => mark === "=");
+        assert.ok(equals.length >= 1, text);
+        assert.ok(
+            programProblems(readLines(text, ModelBDialect)).some(
+                problem =>
+                    problem.stricter && /^Type mismatch: = cannot assign/.test(problem.message),
+            ),
+            text,
+        );
+    });
+    it.each([
+        ["A=B$", "Type mismatch: = cannot assign a string to a number"],
+        ["A$=1", "Type mismatch: = cannot assign a number to a string"],
+        ['FORI="x"TO2', "Type mismatch: = cannot assign a string to a number"],
+    ])("%s should say %s", (text, message) => {
+        const [problem] = programProblems(readLines(text, ModelBDialect)).filter(
+            problem => problem.stricter,
+        );
+        assert.strictEqual(problem.message, message);
+        assert.strictEqual(text.slice(problem.start, problem.end), "=");
+    });
+    // What is not marked: a value of unknown type, a comparison or a function's = that is not an assignment, a value
+    // with a mismatch of its own (marked once, at the first), and a value of the right type.
+    it.each([
+        "A=FNs",
+        "A$=FNn",
+        "$M=FNn",
+        'A=EVAL"1"',
+        'A$=EVAL"B$"',
+        "A=FNu",
+        'A=B$="x"',
+        'A=(A$="a")',
+        'A=-(A$="a")',
+        'A$=STR$(A$="a")',
+        "A$=+B$",
+        "A$=B$+B$",
+        "A=LEN(B$)+A",
+        "A$=LEFT$(B$,A)+STR$A",
+        "IFA=B THENX=1",
+        "PRINTA$=B$",
+        "DEFFNx(X)IF1=X=A$ELSE=ASCA$",
+        'X$="A"-1',
+        "A=B$ \\ comment",
+        "LEFT$(A$,1)=B$",
+        "FORI$=1TO2",
+        "A=1",
+        'A$="x"',
+        "A$=LEFT$(B$,1)",
+        "$M=B$",
+        "TIME=A",
+        "A$=L",
+        "A$=LE",
+        "A$=LEF",
+        "A$=LEFT",
+        "A$=LEFT$(B$,3)",
+    ])("%s should not mark an assignment", text => {
+        assert.ok(
+            !programProblems(readLines(text, ModelBDialect)).some(problem =>
+                problem.message?.startsWith("Type mismatch: = cannot assign"),
+            ),
+            text,
+        );
+    });
+    it("should mark an assignment once, at the first mismatch in the statement", () => {
+        for (const text of ['X$="A"-1', "A$=1+B$"])
+            assert.strictEqual(
+                programProblems(readLines(text, ModelBDialect)).filter(problem => problem.stricter)
+                    .length,
+                1,
+                text,
+            );
+    });
+    // A word at the end of the line that may grow into a keyword of the right type is not marked, nor is a string
+    // given to a number while the cursor is at its end, which more typing could still make a comparison (A=B$="x").
+    it.each([
+        ["A=B$", 4, false, true],
+        ["A=B$", null, true, false],
+        ["A=B$", 1, true, false],
+        ["A=B$ ", 5, false, true],
+        ["A=B$:X=1", 4, false, true],
+        ["A=B$:X=1", 2, true, false],
+        ["A$=B", 3, true, false],
+        ["A$=B", null, true, false],
+    ])(
+        "%s with the cursor at %s should be red: %s, noting the cursor: %s",
+        (text, at, red, noted) => {
+            const line = highlightLine(text, ModelBDialect, false, at);
+            assert.strictEqual(
+                line.tokens.some(token => token.type.startsWith("invalid")),
+                red,
+            );
+            assert.strictEqual(line.endsAtCursor, noted);
+        },
+    );
 
     // + of a known type and a FN, whose type is not known, is the known type: the whole is a Type mismatch if the FN
     // turns out to give the other, as the ROM does for both a numeric and a string FN (checked by hand: the recorded rows pin only the numeric

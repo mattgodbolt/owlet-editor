@@ -326,7 +326,16 @@ describe("BASIC IV", () => {
         ["X=ASC TIME$", []],
         ["X=LEN TIME$", []],
         ["X$=TIME$+A$", []],
-        ["X=CHR$ TIME", []],
+        ["X=CHR$ TIME", ["="]],
+        ["X$=CHR$ TIME", []],
+        ["TIME$=1", ["="]],
+        ["TIME$=A", ["="]],
+        ['TIME$="x"', []],
+        ["TIME$=A$", []],
+        ["A$=TIME$", []],
+        ["A=TIME$", ["="]],
+        ["EXT#0=A$", ["="]],
+        ["EXT#0=A", []],
     ])("should type %s: marks %j", (text, expected) => {
         const marked = programProblems(readLines(text, BasicIVDialect))
             .filter(problem => problem.stricter)

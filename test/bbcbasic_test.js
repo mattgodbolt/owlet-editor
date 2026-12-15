@@ -155,8 +155,8 @@ describe("Tokenisation", () => {
                 assert.deepStrictEqual(tokens(text), ["0:variable"], text);
             assert.deepStrictEqual(tokens("N=1"), ["0:variable 1:operator 2:number"]);
             assert.deepStrictEqual(tokens("N%=1"), ["0:variable 2:operator 3:number"]);
-            assert.deepStrictEqual(tokens("N$ = 1"), [
-                "0:variable 2:white 3:operator 4:white 5:number",
+            assert.deepStrictEqual(tokens('N$ = "x"'), [
+                "0:variable 2:white 3:operator 4:white 5:string.quote 6:string 7:string.quote",
             ]);
         });
         it("should allow $ in abbreviated tokens, but only before a literal dot", () => {

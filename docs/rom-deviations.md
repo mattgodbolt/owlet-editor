@@ -221,7 +221,7 @@ BASIC does, and shows as an error.
   the `$` after it are one word) or a bracket round one; a number if it is a number, any other name or function
   (`TIME` included), what `?` and `!` give, or an operator's result. Anything else, such as the result of a `FN` or of
   `EVAL` on its own, is not known and is never marked; nor are the arguments of a `FN`, `LEFT$(`, `MID$(`, `INSTR(`,
-  `STRING$(` and `TAB(`, assignments, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes
+  `STRING$(` and `TAB(`, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes
   a string through (`P.+A$` runs), so it is not marked. A `+` of a known type and an unknown one has the known type,
   as the line is a Type mismatch if the unknown turns out to be the other (`IFA$=1+FNn P."X"` and `IFA%="x"+FNs P."X"`
   are red at the `=`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. Operators bind in BASIC's order, tightest first: `^`, then `* / MOD DIV`, then `+ -`, then comparisons, then `AND`, then `OR` and `EOR`. So `"x"+FNs*2` is red at the `+`, not the `*`, `IF 2*"x"^2` is red at the `^`, and `IF X OR "Y" AND Z` is red at the `AND`, not the `OR`. A `^` or product that was itself marked has no type, so the operator round it is not marked as well. The oracle cannot test
@@ -231,6 +231,17 @@ BASIC does, and shows as an error.
   `P.A$?1`, `P.+A$`, `P.SPC1`), which must stay unmarked. Suggested by Olly Betts on #323, #331 and #334. Because
   completions drop a word that makes the statement red, `PRINT"X"D` no longer offers `DIV`, `AND`, `OR`, `EOR` or
   `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
+  - **Assignments** (`A=B$`, `A$=1`, `D(1)=B$`, `!80=A$`, `$M=1`, `TIME=B$`, `PTR#0=B$`, `FORI="x"TO2`, and on BASIC IV
+    `TIME$=1` and `EXT#0=A$`, with or without `LET`) are red at the `=` when the value is a string for a number or a
+    number for a string, on both machines. A value of unknown type (`A=FNs`, `A$=EVAL"B$"`; BASIC II and IV give a
+    `FN` the type of whatever its executed `=` returns, whatever its name) is not marked, nor is a value with a mismatch
+    of its own, which is marked once, at the first. `READ` and `INPUT` depend on the data, and are not marked. Two
+    cases wait while the line is typed: a word at the end that may grow into a keyword of the right type (`A$=L`, for
+    `LEFT$(`), and, on BASIC IV, `A$=TIME` (for `TIME$`); and a string given to a number with the cursor at the end of the
+    statement (`A=B$`, which may become `A=B$="x"`), which is red once the cursor leaves it or the line has been idle.
+    Suggested by Olly Betts on #464. The recorded rows for #464 are what BASIC runs without complaint and is not marked
+    (`A=A$="a"`, `A$=+X$`, `A=FNf`, `FORI=A TO3:NEXT`, `TIME$="x"`); a mark is in text that is unread when the statement
+    cannot run (`IF0THENA=X$`), so none is a row the ROM reads and Owlet marks.
   - **Not a deviation, because BASIC stops on the line anyway**: a string constant after a sign (`PRINT -"A"`,
     `PRINT +"A"`, "No such variable") and `?` or `!` after a string variable (`X=A$?1`, `X=ASC A$?1`, "Syntax error";
     `A$?1=2` is a Mistake). These are red as errors, on the string after the sign and on the `?` after the variable,

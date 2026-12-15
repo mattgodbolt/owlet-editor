@@ -636,9 +636,9 @@ export class Recogniser {
             this.expectPunct("#");
             this.operand(needs(`${keyword}#`));
         }
-        this.timeString(keyword);
+        const target = this.timeString(keyword) ? Str : Num;
         this.expectPunct("=");
-        this.expression();
+        this.assigned(target);
     }
 
     // BASIC IV reads TIME$, the clock as a string, as one word, with the $ straight after TIME.
@@ -655,7 +655,59 @@ export class Recogniser {
         if (this.isPunct("+", "-") && equals.text === "=" && equals.start === sign.end)
             this.fail("Mistake", undefined, undefined, basicVOperator(`${sign.text}=`, string));
         this.expectPunct("=");
+        this.assigned(string ? Str : Num);
+    }
+
+    // Reads the value an assignment gives, and marks the "=" if BASIC would stop at it with "Type mismatch" when it ran:
+    // it is stricter than the ROM, which does not see it until the assignment runs. A value of unknown type, or one that
+    // is already marked, is not marked again.
+    assigned(target, ends = () => this.atEnd()) {
+        const equals = this.last;
+        const marked = this.problems.length;
         this.expression();
+        const {type} = this;
+        if (!type || type === target || this.problems.length > marked || !ends()) return;
+        if (this.couldBecomeFit(equals, target) || (type === Str && this.typingAtEnd())) return;
+        this.mismatch(equals, `= cannot assign ${type} to ${target}`);
+    }
+
+    // Whether the value is a lone word at the end of the line that may be the start of a longer keyword of the type the
+    // target takes (A$=L is the start of LEFT$), or, typed on the Master, TIME that is to be TIME$.
+    couldBecomeFit(equals, target) {
+        const {text} = this.lexer;
+        const word = this.last;
+        if (
+            this.probing ||
+            !["name", "keyword"].includes(word.kind) ||
+            word.end !== text.length ||
+            text.slice(equals.end, word.start).trim()
+        )
+            return false;
+        if (this.basicIV && target === Str && word.kw?.keyword === "TIME")
+            return this.typingAtEnd();
+        const typed = text.slice(word.start).toUpperCase();
+        return completions(false, this.dialect).some(
+            keyword =>
+                keyword.length > typed.length &&
+                keyword.startsWith(typed) &&
+                [target, undefined].includes(typeOfKeyword(keyword)),
+        );
+    }
+
+    // Whether the cursor is at the end of the statement being read, which more typing could still change; if so, the
+    // statement is read as written once the cursor leaves it or a pause has passed.
+    typingAtEnd() {
+        const at = this.typingAt;
+        const {text} = this.lexer;
+        if (
+            at === null ||
+            at < this.last.end ||
+            text.slice(this.last.end, at).trim() ||
+            !TypedToEnd.test(text.slice(at))
+        )
+            return false;
+        this.endsAtCursor = true;
+        return true;
     }
 
     expressions(count, statementToken) {
@@ -1298,9 +1350,11 @@ export class Recogniser {
     }
 
     FOR() {
-        this.variable(null);
+        const string = this.variable(null);
         this.expectPunct("=");
-        this.expression();
+        // A string variable is a "FOR variable" error, whatever it is given.
+        if (string) this.expression();
+        else this.assigned(Num, () => this.peek().kw?.keyword === "TO");
         if (!this.isKeyword("TO")) this.failBeforeKeyword("No TO");
         this.next();
         this.expression();

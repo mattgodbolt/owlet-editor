@@ -150,8 +150,8 @@ Each has a hover saying what BASIC actually does. They include:
   nothing;
 - a `DEF PROC` or `DEF FN` with no name, which BASIC skips but nothing can call, and a `PROC` with no name in an
   `ON ... PROC` list, which BASIC stops at only if the value picks it;
-- a string where BASIC wants a number, or the other way round, as in `X=1+"A"`, which BASIC only rejects
-  (`Type mismatch`) when it runs the line.
+- a string where BASIC wants a number, or the other way round, as in `X=1+"A"` or the assignment `A=B$`, which BASIC only
+  rejects (`Type mismatch`) when it runs the line.
 
 One goes the other way: on a Model B, `COLOR` (the US spelling, which the Master's BASIC accepts) is read as `COLOUR`
 where that is all it can be, so a program written for the Master still works.

@@ -67,6 +67,19 @@ function hiddenKeywords(program) {
                 const context = completionContext(before + typed.slice(0, length), ModelBDialect);
                 const shown = context && context.labels && context.startColumn === item.start + 1;
                 if (!(shown && context.labels.includes(item.kw.keyword))) {
+                    // The generator's statements are random, and a later error on the line can hide a mismatch in the
+                    // part typed, or just before the word, from the whole line.
+                    const mismatched = text =>
+                        readLines(text, ModelBDialect)[0].problems.some(problem =>
+                            problem.message?.startsWith("Type mismatch"),
+                        );
+                    if (
+                        [
+                            line.slice(0, item.start),
+                            line.slice(0, item.start) + typed.slice(0, length),
+                        ].some(mismatched)
+                    )
+                        break;
                     hidden.push(
                         `${lineIndex + 1}: ${line.slice(0, item.start)}${typed.slice(0, length)}`,
                     );
