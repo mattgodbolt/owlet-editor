@@ -63,6 +63,14 @@ describe("renumberReferences", () => {
             [90, false, "LIST"],
         ]);
     });
+
+    it("should read the numbers of the commands as references, as BASIC's RENUMBER does", () => {
+        // Checked by RENUMBER on BBC BASIC II; a program that runs into a command stops, but the numbers are still renumbered.
+        const text = "LIST 230:AUTO 240:DELETE 10,20:RENUMBER 10,20";
+        expect(lineNumberTokens(text, ModelBDialect).map(({target}) => target)).toEqual([
+            230, 240, 10, 20, 10, 20,
+        ]);
+    });
 });
 
 describe("followImplicitLineNumbers", () => {

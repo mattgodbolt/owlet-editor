@@ -3,7 +3,7 @@
 // Each statement starts from the same snapshot, taken at the prompt after the prelude, so none can affect another.
 // Lines are handed to BASIC by a WORDV handler in RAM rather than typed, which is what makes this fast.
 import {MachineSession} from "jsbeeb/machine-session";
-import {keywords} from "../../src/tokens.js";
+import {FirstStatementToken, keywords, LastCommandToken} from "../../src/tokens.js";
 
 const SupportProgram = [
     "10 END",
@@ -55,12 +55,17 @@ const ResidentIntegers = 0x400;
 const TimeoutSecs = 0.3;
 const MaxInputs = 3;
 
+// BASIC IV's EDIT is the token after the last of BASIC II's commands.
+const MasterLastCommandToken = LastCommandToken + 1;
+const Space = 0x20;
+
 const tokenNames = new Map(keywords.map(kw => [kw.token, kw.keyword]));
 // BASIC IV stores "Missing " in its error messages as a token.
 const MissingToken = 0x8d;
 const word = bytes => bytes[0] + 256 * bytes[1];
 
 export async function createRom(model = "B-DFS1.2") {
+    const lastCommand = model === "Master" ? MasterLastCommandToken : LastCommandToken;
     const session = new MachineSession(model);
     await session.initialise();
     await session.boot(10);
@@ -94,12 +99,9 @@ export async function createRom(model = "B-DFS1.2") {
     session.drainOutput();
     const atPrompt = session.snapshot({includeRoms: false});
 
-    // Returns {error, message} for the error the statement raised, or {error: null}; {timeout: true} if it was
-    // still running (or waiting for input) after TimeoutSecs.
-    const run = async text => {
-        if (text.length > MaxLineLength) throw new Error(`Statement too long for BASIC: ${text}`);
-        session.restore(atPrompt);
-        answer(InputBuffer, text);
+    // Reads the lines BASIC asks for until it is back at the prompt, and returns {error, message} for the error it
+    // raised, or {error: null}; {timeout: true} if it was still running (or waiting for input) after TimeoutSecs.
+    const untilPrompt = async () => {
         try {
             for (let inputs = 0; ; ++inputs) {
                 const {buffer, caller} = await nextLineRead();
@@ -123,6 +125,28 @@ export async function createRom(model = "B-DFS1.2") {
             )
             .join("");
         return {error: bytes[0], message};
+    };
+
+    // Returns the error the statement raised at the prompt (see untilPrompt).
+    const run = async text => {
+        if (text.length > MaxLineLength) throw new Error(`Statement too long for BASIC: ${text}`);
+        session.restore(atPrompt);
+        answer(InputBuffer, text);
+        return untilPrompt();
+    };
+
+    // The same for the statement as line 1 of a program that is then RUN, which is what a program does with it: the
+    // prompt runs AUTO, LIST, NEW and the like as commands, and a program stops at them. RUN clears the prelude's
+    // variables.
+    const runAsLine = async text => {
+        if (text.length > MaxLineLength - 1)
+            throw new Error(`Statement too long for BASIC: ${text}`);
+        if (/^\d/.test(text)) throw new Error(`A line number would swallow the start of: ${text}`);
+        session.restore(atPrompt);
+        answer(InputBuffer, `1${text}`);
+        await nextLineRead();
+        answer(InputBuffer, "RUN");
+        return untilPrompt();
     };
     const integer = name =>
         word(session.readMemory(ResidentIntegers + 4 * (name.charCodeAt(0) - 64), 2));
@@ -149,5 +173,14 @@ export async function createRom(model = "B-DFS1.2") {
         if (cr !== 13 || high !== 0 || low !== 1) throw new Error(`Line 1 was not stored: ${text}`);
         return [...session.readMemory(page + 4, length - 4)];
     };
-    return {run, assemble, tokenise, destroy: () => session.destroy()};
+    // The verdict a program would get: a statement that starts with a command (AUTO to EDIT) is only a command at the
+    // prompt, so it is run as a line of a program, and anything else at the prompt. One too long to be a program line
+    // (and so to tell which it is) is {timeout: true}, as for any statement the ROM cannot judge.
+    const judge = async text => {
+        if (text.length >= MaxLineLength) return {timeout: true};
+        const first = (await tokenise(text)).find(byte => byte !== Space);
+        const isCommand = first >= FirstStatementToken && first <= lastCommand;
+        return isCommand ? runAsLine(text) : run(text);
+    };
+    return {run, runAsLine, judge, assemble, tokenise, destroy: () => session.destroy()};
 }

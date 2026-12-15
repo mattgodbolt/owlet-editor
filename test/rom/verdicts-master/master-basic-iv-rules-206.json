@@ -62,7 +62,7 @@
   ["ERROR 5,\"x\"", "Syntax error", "#206"],
   ["ERROR 5", "Syntax error", "#206"],
   ["EDIT=1", "Syntax error", "#206"],
-  ["LIST IF \"a\"", "ok", "#206"],
+  ["LIST IF \"a\"", "Syntax error", "#206"],
   ["X=&", "Bad Hex", "#206"],
   ["X=&G", "Bad Hex", "#206"],
   ["PRINT ~", "ok", "#206"],

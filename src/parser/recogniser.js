@@ -79,9 +79,7 @@ export const BracketFunction = {
 // The number of expressions each of these statements takes.
 export const ExpressionCount = {
     ...Object.fromEntries(
-        "CLEAR CLG CLS END ENDPROC NEW OLD REPORT RETURN RUN STOP"
-            .split(" ")
-            .map(name => [name, 0]),
+        "CLEAR CLG CLS END ENDPROC REPORT RETURN RUN STOP".split(" ").map(name => [name, 0]),
     ),
     ...Object.fromEntries(
         "CHAIN COLOUR COLOR MODE OSCLI UNTIL WIDTH".split(" ").map(name => [name, 1]),
@@ -597,16 +595,26 @@ export class Recogniser {
         if (token.kind === "name" && this.readsAsColor(token)) return this.statement();
         if (token.kind !== "keyword") return this.assignment();
         const {keyword} = token.kw;
-        // EDIT is a command only to the prompt, so a program that reaches it stops there on BASIC IV, as on a line that
-        // starts with any other command.
-        if (!canStartStatement(this.dialect, token.kw) || keyword === "EDIT")
-            this.fail("Syntax error");
+        if (!canStartStatement(this.dialect, token.kw)) this.fail("Syntax error");
+        // A command is one only to the prompt, so a program that reaches one stops there.
+        if (this.dialect.immediateCommands.includes(keyword))
+            this.fail("Syntax error", token, undefined, this.commandExplanation(token));
         this.next();
         // The lexer has made these the statement forms of the pseudo-variables; EXT can only be BASIC IV's EXT#.
         if (pseudoVariables.has(keyword) || keyword === "EXT") return this.pseudoVariable(keyword);
         if (keyword in ExpressionCount) return this.expressions(ExpressionCount[keyword], token);
         if (this[keyword]) return this[keyword]();
         while (!this.atEnd()) this.next();
+    }
+
+    // Says why a command in a program is a mistake, and for a name that starts with one (LISTED, LIST%) where BASIC
+    // read the command from and what to write instead.
+    commandExplanation(token) {
+        const {keyword} = token.kw;
+        const name = /^[\w`]*[%$]?/.exec(this.lexer.text.slice(token.start))[0];
+        if (token.text.endsWith(".") || name.length === token.text.length)
+            return `Command ${keyword} cannot be used in a program`;
+        return `BASIC reads the start of ${name} as the command ${keyword}, which cannot be used in a program: rename the variable, for example _${name} or E${name}, or use lower case (${name.toLowerCase()})`;
     }
 
     // Whether the name that starts a statement is COLOR and an expression, which the dialect then reads as the keyword

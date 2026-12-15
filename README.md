@@ -119,6 +119,9 @@ is red.
   next one.
 - **The lightbulb offers a fix** where there is an obvious one (Alt+Enter does the same), such as "Insert : before ]"
   or "Replace x with X".
+- **A command that only works at the prompt is red in a program**: `LIST`, `NEW`, `OLD`, `AUTO`, `DELETE`, `RENUMBER`,
+  `LOAD`, `SAVE` (and `EDIT` on a Master), and a name that starts with one such as `LISTED=1`, which BASIC reads as `LIST`
+  then `ED=1`. The hover suggests a rename (`_LISTED`, `ELISTED` or `listed`).
 - **Line numbers are checked**: a `GOTO`, `GOSUB`, `THEN`, `ELSE` or `RESTORE` to a line the program does not have
   gets an error squiggle (BASIC's `No such line`), as does a line number above 32767.
 - **Line numbers are optional**: the editor numbers a program without them 10, 20, 30... and rewrites each `GOTO`,

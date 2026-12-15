@@ -18,6 +18,13 @@ text alone, apart from the statement being typed (below).
   assembler block at the `]` that closes it. A `REM` or `DATA` after the stop point, its comment or items, and a `*`
   command are not code and keep their own colours. Red text never takes part in bracket matching.
 
+- **A command is red in a program.** `AUTO`, `DELETE`, `LIST`, `LOAD`, `NEW`, `OLD`, `RENUMBER` and `SAVE` (and `EDIT`
+  on a Master) are commands only to the prompt; wherever a program starts a statement with one, on either machine,
+  BASIC stops with `Syntax error`, so that statement is red, abbreviations included (`L.`). That includes a name that
+  starts with one, since BASIC reads `LISTED=1` as `LIST` then `ED=1` (also `LIST%=1`, `LIST1=1`, `LISTED(1)=1`); the hover
+  suggests a rename that BASIC reads as a name (`_LISTED`, `ELISTED` or `listed`). `NEW` and `OLD` are tokens only when no
+  name character follows, so `NEWLY` and `NEW1` are names and not red. In an expression (`PRINT LIST`) a keyword is
+  a missing variable, as for any keyword. Owlet has no prompt, so it never reads a line as a command.
 - **Never red on code the ROM accepts.** The number of false-invalids (the ROM runs a statement, the editor shows it
   red) must be 0 on the recorded tables, the ROM oracle and the saved programs.
 - **Text that is not code is never red:** a comment after `REM`, the items after `DATA`, a `*` command, and the rest
@@ -118,9 +125,8 @@ in `test/rom/verdicts-master` and `test/rom/tokens-master`, and the tests check 
 rules.
 
 - **Keywords:** `COLOR` is `COLOUR` (the same token) and `EDIT` is a command (token `&CE`, which BASIC II does not
-  have), but only at the prompt: wherever a program starts a statement with it (`EDITED=FALSE` reads as `EDIT` then
-  `ED=FALSE`, and `ED.` and `EDIT 10` are the same), BASIC stops with `Syntax error`, so that is red; in an expression
-  (`PRINT EDIT`) it is a missing variable, as for any keyword. Otherwise the tokeniser is BASIC II's (checked by
+  have), red where a program starts a statement with it like the other commands (`EDITED=FALSE` is `EDIT` then
+  `ED=FALSE`), where on a Model B `EDITED` is a name. Otherwise the tokeniser is BASIC II's (checked by
   `lexfuzz.mjs --master`), apart from dropping the spaces at the end of a line as it stores it.
 - **`VDU`:** a `|` ends an item as `,` and `;` do, and sends nine zeros, so `VDU 23,255,255|` is valid. A `|` straight
   after `VDU`, `,`, `;` or another `|` is still an error, as is a `,` or `;` after one, and a `|` anywhere else.
@@ -140,7 +146,7 @@ rules.
   `BBS`, `WAI` and `STP` are not there.
 - **Errors:** `Bad Hex` for BASIC IV's `Bad HEX`. `ERROR 5,"x"` is a syntax error, as on BASIC II.
 
-Not covered: `LIST IF`, and BASIC IV's own message wording beyond `Bad Hex`.
+Not covered: BASIC IV's own message wording beyond `Bad Hex`.
 `node tools/rom-oracle/oracle.mjs --master` runs the oracle on the Master with extra statements for BASIC IV
 (`generate-iv.mjs`); `record.mjs --master` and `lexfuzz.mjs --master` do the same for the tables and the tokeniser.
 
@@ -202,7 +208,9 @@ The tools are in `tools/rom-oracle`; `oracle.mjs` and `lexfuzz.mjs` are not run 
   differs.
 - `unread.mjs`: the parts of a statement that BASIC never reads when it runs it, found from BASIC II's own
   tokenisation of it, so that the oracle does not take a statement that runs without error as vouching for them.
-- `rom.mjs`: runs statements in immediate mode on BASIC II in jsbeeb's headless BBC B (or BASIC IV in its Master).
+- `rom.mjs`: runs statements in immediate mode on BASIC II in jsbeeb's headless BBC B (or BASIC IV in its Master). A
+  statement that starts with a command (`AUTO` to `EDIT`) is run as a line of a program instead (`judge`), since the
+  prompt runs those as commands and a program stops at them.
 - `tables.mjs`: the tables of recorded rows, a directory each under `test/rom` with one file per source.
 
 See also [developing Owlet](development.md) for running the tests.

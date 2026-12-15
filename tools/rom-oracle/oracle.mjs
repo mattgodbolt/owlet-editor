@@ -46,8 +46,9 @@ function readJson(file, fallback) {
     }
 }
 
-// A line number would make BASIC store the line rather than run it.
-const runnable = text => text.length <= MaxLineLength && !/^\s*\d/.test(text);
+// A line number would make BASIC store the line rather than run it. A statement of MaxLineLength or more cannot be
+// tokenised as a line of a program, which the verdict needs.
+const runnable = text => text.length < MaxLineLength && !/^\s*\d/.test(text);
 
 const isCovered = (spans, [start, end]) =>
     Array.from({length: end - start}, (_, i) => start + i).every(at =>
@@ -64,7 +65,7 @@ async function romVerdicts(texts) {
         const start = Date.now();
         for (const text of missing) {
             cache[text] = runnable(text)
-                ? {...(await rom.run(text)), tokens: await rom.tokenise(text)}
+                ? {...(await rom.judge(text)), tokens: await rom.tokenise(text)}
                 : {timeout: true, tokens: null};
         }
         rom.destroy();

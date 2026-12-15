@@ -4,7 +4,7 @@ import {editor} from "monaco-editor/editor/editor.api";
 import {getSyntaxMarkers, getWarnings, registerBbcBasicLanguage} from "../src/bbcbasic";
 import {completionContext} from "../src/completions";
 import {BasicIIDialect, BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
-import {programProblems, readLines} from "../src/parser/highlight";
+import {highlightLine, programProblems, readLines} from "../src/parser/highlight";
 import {lexLine, romBytes} from "../src/parser/lexer";
 import {
     MasterTokens,
@@ -341,6 +341,86 @@ describe("BASIC IV", () => {
             ]);
         },
     );
+    describe.each([
+        ["BASIC II", ModelBDialect],
+        ["BASIC IV", BasicIVDialect],
+    ])("a command or a name that starts with one, in a program on %s", (_, dialect) => {
+        const Command = keyword =>
+            `Command ${keyword} cannot be used in a program (BASIC: Syntax error)`;
+        const NameLed = (name, keyword) =>
+            `BASIC reads the start of ${name} as the command ${keyword}, which cannot be used in a program: rename the variable, for example _${name} or E${name}, or use lower case (${name.toLowerCase()}) (BASIC: Syntax error)`;
+        // The columns the marker covers, which run to the end of the statement.
+        it.each([
+            ["LIST", 1, 5, Command("LIST")],
+            ["LIST 1,2", 1, 9, Command("LIST")],
+            ["  NEW", 3, 6, Command("NEW")],
+            ["OLD", 1, 4, Command("OLD")],
+            ["AUTO 100,5", 1, 11, Command("AUTO")],
+            ["DELETE 1,2", 1, 11, Command("DELETE")],
+            ["RENUMBER 100", 1, 13, Command("RENUMBER")],
+            ['LOAD "X"', 1, 9, Command("LOAD")],
+            ['SAVE "X"', 1, 9, Command("SAVE")],
+            ["L.", 1, 3, Command("LIST")],
+            ["LIS. 1", 1, 7, Command("LIST")],
+            ["O.", 1, 3, Command("OLD")],
+            ["A=1:LIST 1:PRINT", 5, 11, Command("LIST")],
+            ["IF A THEN LIST", 11, 15, Command("LIST")],
+            ["IF 0 THEN PRINT 1 ELSE NEW", 24, 27, Command("NEW")],
+            ["REPEAT LIST", 8, 12, Command("LIST")],
+            ["ON ERROR LIST:PRINT", 10, 14, Command("LIST")],
+            ["LISTED=1", 1, 9, NameLed("LISTED", "LIST")],
+            ["AUTOMATIC=1", 1, 12, NameLed("AUTOMATIC", "AUTO")],
+            ["DELETED=1", 1, 10, NameLed("DELETED", "DELETE")],
+            ["LOADING=1", 1, 10, NameLed("LOADING", "LOAD")],
+            ["RENUMBERING=1", 1, 14, NameLed("RENUMBERING", "RENUMBER")],
+            ["SAVED=1", 1, 8, NameLed("SAVED", "SAVE")],
+            ["LIST%=1", 1, 8, NameLed("LIST%", "LIST")],
+            ["LIST1=1", 1, 8, NameLed("LIST1", "LIST")],
+            ['LISTX$="a"', 1, 11, NameLed("LISTX$", "LIST")],
+            ["LISTED(1)=1", 1, 12, NameLed("LISTED", "LIST")],
+            ["NEW%=1", 1, 7, NameLed("NEW%", "NEW")],
+            ["A=1:AUTOMATIC=1", 5, 16, NameLed("AUTOMATIC", "AUTO")],
+        ])("should mark %j from column %i to %i", (text, startColumn, endColumn, message) => {
+            expect(
+                getSyntaxMarkers(text, dialect).map(m => [m.startColumn, m.endColumn, m.message]),
+            ).toEqual([[startColumn, endColumn, message]]);
+        });
+        it.each([["NEWER=1"], ["OLDER=1"]])(
+            "should be red while %j is typed only where it is the bare NEW or OLD",
+            full => {
+                const red = Array.from({length: full.length}, (_, i) => i + 1)
+                    .filter(length =>
+                        highlightLine(full.slice(0, length), dialect, false, length).tokens.some(
+                            token => token.type.includes("invalid"),
+                        ),
+                    )
+                    .map(length => full.slice(0, length));
+                expect(red).toEqual([full.slice(0, 3)]);
+            },
+        );
+        it.each([
+            ["NEWLY=1"],
+            ["NEWER=1"],
+            ["OLDER=1"],
+            ["NEW1=1"],
+            ["NEW_X=1"],
+            ["listed=1"],
+            ["List=1"],
+            ["ELISTED=1"],
+            ["_LISTED=1:PRINT _LISTED"],
+            ["REM LISTED=1"],
+            ['PRINT "LISTED=1"'],
+            ["DATA LIST"],
+            ["*LIST X"],
+        ])("should not mark %j, which BASIC runs", text => {
+            expect(getSyntaxMarkers(text, dialect)).toEqual([]);
+        });
+    });
+    it("should word EDIT in a program as the other commands", () => {
+        expect(getSyntaxMarkers("EDIT 10", BasicIVDialect).map(m => m.message)).toEqual([
+            "Command EDIT cannot be used in a program (BASIC: Syntax error)",
+        ]);
+    });
     it("should not mark EDIT where BASIC IV does not stop at it", () => {
         expect(getSyntaxMarkers("edited=FALSE", BasicIVDialect)).toEqual([]);
         expect(getSyntaxMarkers("REM EDIT 10", BasicIVDialect)).toEqual([]);
