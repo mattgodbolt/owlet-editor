@@ -23,6 +23,7 @@ const WaitedFor = {
     "filing system": "the filing system",
     sound: "room in the sound queue",
     "paged mode": "Shift (paged mode)",
+    printer: "the printer",
 };
 
 function element(tag, className, text) {

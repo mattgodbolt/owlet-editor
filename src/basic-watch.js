@@ -69,6 +69,11 @@ const PagedWaitReturns = {
     B: 0xcb10,
     Master: 0xc8cb,
 };
+// The same for the call that inserts a character into the printer buffer, which loops for as long as the buffer is full.
+const PrinterWaitReturns = {
+    B: 0xe12d,
+    Master: 0xe8c8,
+};
 const ResidentFirstByte = 0x400;
 const ResidentLastByte = 0x46b;
 const ResidentBytes = 4;
@@ -362,14 +367,24 @@ const RomBytes = 0x4000;
 // Enough of a ROM to have its title in.
 const RomHeaderBytes = 0x100;
 
-/** The wait for Shift that paged mode (`VDU 14`) makes the MOS do after each screenful, or null. */
-function pagedWait(machine) {
+/** Whether the stack, above the 6502's stack pointer, holds the return address `waiting`. */
+function stackHolds(machine, waiting) {
     const {peek} = machine.memory;
-    if (!(peek(VduStatus) & PagedModeBit)) return null;
-    const waiting = PagedWaitReturns[machine.model.isMaster ? "Master" : "B"];
     for (let at = machine.registers().s + 1; at < 0xff; ++at)
-        if (word(peek, StackPage + at) === waiting) return {kind: "paged mode", keyword: null};
-    return null;
+        if (word(peek, StackPage + at) === waiting) return true;
+    return false;
+}
+
+/**
+ * The wait for Shift that paged mode (`VDU 14`) makes the MOS do after each screenful, or for the printer to take a
+ * character while its buffer is full (no printer, a printer type nothing answers, or a long print that outruns the
+ * printer), or null.
+ */
+function osWait(machine) {
+    const os = machine.model.isMaster ? "Master" : "B";
+    if (machine.memory.peek(VduStatus) & PagedModeBit && stackHolds(machine, PagedWaitReturns[os]))
+        return {kind: "paged mode", keyword: null};
+    return stackHolds(machine, PrinterWaitReturns[os]) ? {kind: "printer", keyword: null} : null;
 }
 
 export class BasicWatch {
@@ -576,8 +591,7 @@ export class BasicWatch {
                 offset: reading - line.start - LineHeaderBytes,
             },
             wait:
-                line &&
-                this.waitFor(pagedWait(machine) ?? readWait(machine, line, keywords), stalled),
+                line && this.waitFor(osWait(machine) ?? readWait(machine, line, keywords), stalled),
             error: line ? null : this.errorAtPrompt(peek, page, keywords),
             handled: this.handledErrors(keywords),
             residents: writtenResidentIntegers(readResidentIntegers(peek), this.written),

@@ -34,6 +34,9 @@ An abbreviation such as `P.` is marked as it is written. The panel says:
 - **Waiting for Shift (paged mode) at line N**: output is paged (`VDU 14`, until `VDU 15`) and a screenful has been
   printed, so the MOS waits for Shift before it prints more. Pressing Shift takes it back to running. A paged
   program that still has room on the screen is running.
+- **Waiting for the printer at line N**: output is going to the printer (`VDU 2`) and its buffer is full, so the MOS
+  waits for room. It is for ever with a printer type nothing answers (`*FX5,3`, `4` or `5`). Heavy printing to Owlet's
+  virtual printer really does wait for it to drain, so a long `PRINT` shows this briefly, between frames of running.
 - **Waiting for the filing system at line N**: a `CHAIN`, `OPENIN`, `*CAT` or the like is waiting for the disc
   filing system. Owlet has no disc in the drive, so these wait for ever: Escape stops them on the Master 128,
   BREAK on either.

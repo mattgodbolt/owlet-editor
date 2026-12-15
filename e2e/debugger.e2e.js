@@ -61,6 +61,9 @@ const KeyProgram = ["10 G=GET", "20 INPUT X", "30 END"].join("\n");
 const PollingProgram = "10 REPEAT:K=INKEY(0):UNTIL FALSE";
 // Fills a screen in paged mode (VDU 14), after which the MOS waits for Shift.
 const PagedProgram = "10 VDU14:FOR L=1 TO 50:PRINT L:NEXT";
+// Sends more than the printer buffer holds to a printer type that nothing answers, and to the virtual printer.
+const BlockedPrinterProgram = "10 *FX5,3\n20 VDU2:FOR L=1 TO 300:PRINT L:NEXT";
+const PrintingProgram = "10 VDU2:FOR L=1 TO 300:PRINT L:NEXT";
 const VsyncProgram = ["10 REPEAT", "20 *FX19", "30 UNTIL FALSE"].join("\n");
 
 const Machines = [
@@ -729,6 +732,28 @@ for (const {name, state} of Machines) {
             await expect(status(page)).not.toHaveText(/Waiting for Shift/);
             await expect(status(page)).toHaveText("At BASIC's prompt");
             await page.keyboard.up("Shift");
+            expect(problems).toEqual([]);
+        });
+
+        test("a program that has filled the printer buffer says it waits for the printer", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, BlockedPrinterProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            await expect(status(page)).toHaveText("Waiting for the printer at line 20");
+            expect(problems).toEqual([]);
+        });
+
+        test("a program printing a lot to the virtual printer finishes", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, PrintingProgram, state);
+            await debugButton(page).click();
+            await page.locator('[data-action="run"]').click();
+            await expect(status(page)).toHaveText("At BASIC's prompt", {timeout: 30000});
             expect(problems).toEqual([]);
         });
 
