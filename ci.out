@@ -1,0 +1,75 @@
+/opt/node22/bin/npm run test
+
+> owlet-editor@0.0.1 pretest
+> make roms
+
+make[1]: Entering directory '/home/user/owlet-types2'
+make[1]: Nothing to be done for 'roms'.
+make[1]: Leaving directory '/home/user/owlet-types2'
+
+> owlet-editor@0.0.1 test
+> vitest
+
+
+ RUN  v5.1.2 /home/user/owlet-types2
+
+
+ Test Files  29 passed (29)
+      Tests  3098 passed | 1 skipped (3099)
+   Start at  16:20:57
+   Duration  352.88s (tests 95%, transform 2%, environment 2%, import 1%)
+
+Tests pass
+/opt/node22/bin/npm run lint
+
+> owlet-editor@0.0.1 lint
+> eslint .
+
+/opt/node22/bin/npm run format:check
+
+> owlet-editor@0.0.1 format:check
+> prettier --check .
+
+Checking formatting...
+All matched files use Prettier code style!
+/opt/node22/bin/npm run build
+
+> owlet-editor@0.0.1 prebuild
+> make roms
+
+make[1]: Entering directory '/home/user/owlet-types2'
+make[1]: Nothing to be done for 'roms'.
+make[1]: Leaving directory '/home/user/owlet-types2'
+
+> owlet-editor@0.0.1 build
+> vite build
+
+
+ WARN  The css.devSourcemap option is deprecated. Please use dev.sourcemap.css instead.
+
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 1043 modules transformed.
+rendering chunks...
+[vite-plugin-static-copy] Copied 42 items.
+computing gzip size...
+dist/index.html                                    1.04 kB │ gzip:   0.52 kB
+dist/assets/music5000-worklet-DvJ5yRX4.js          2.21 kB
+dist/assets/fa-v4compatibility-CErXDOsT.woff2      4.16 kB
+dist/assets/audio-renderer-DLr3f2Rn.js            18.03 kB
+dist/assets/fa-regular-400-DRN8N0d1.woff2         19.51 kB
+dist/assets/fa-brands-400-Bs6tcqqs.woff2         115.42 kB
+dist/assets/fa-solid-900-IAB4Droh.woff2          119.48 kB
+dist/assets/codicon-MIjLT6Vj.ttf                 154.52 kB
+dist/assets/editor.worker-BfLT_JIt.js            341.36 kB
+dist/assets/index-C7AwyGxZ.css                    99.91 kB │ gzip:  26.58 kB
+dist/assets/monaco-AuPDP2U5.css                  162.37 kB │ gzip:  23.45 kB
+dist/assets/rolldown-runtime-Dl_DZoUm.js           0.59 kB │ gzip:   0.35 kB
+dist/assets/smoothie-C-UlWaOb.js                  14.04 kB │ gzip:   4.29 kB │ map:     67.51 kB
+dist/assets/vendor-DQTVEzyS.js                    78.62 kB │ gzip:  27.85 kB │ map:    419.72 kB
+dist/assets/jsbeeb-2aOVbdJZ.js                   575.46 kB │ gzip: 170.75 kB │ map:  2,366.88 kB
+dist/assets/index-JAkfUQNb.js                  1,780.57 kB │ gzip: 621.44 kB │ map:  2,681.43 kB
+dist/assets/monaco-TtUAZY5U.js                 3,360.45 kB │ gzip: 860.13 kB │ map: 13,170.42 kB
+
+✓ built in 1.54s
+done 0

@@ -232,8 +232,8 @@ BASIC does, and shows as an error.
   completions drop a word that makes the statement red, `PRINT"X"D` no longer offers `DIV`, `AND`, `OR`, `EOR` or
   `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
   - **Assignments** (`A=B$`, `A$=1`, `D(1)=B$`, `!80=A$`, `$M=1`, `TIME=B$`, `PTR#0=B$`, `FORI="x"TO2`, and on BASIC IV
-    `TIME$=1` and `EXT#0=A$`, with or without `LET`) are red at the `=` when the value is a string for a number or a
-    number for a string, on both machines. A value of unknown type (`A=FNs`, `A$=EVAL"B$"`; BASIC II and IV give a
+    `TIME$=1` and `EXT#0=A$`) are red at the `=` when the value is a string for a number or a
+    number for a string, on both machines, and `LET` may start the others. Both ROMs give `Syntax error` for `LET` before `TIME`, `HIMEM`, `LOMEM`, `PAGE`, `PTR#`, `EXT#` and `TIME$`, which is already red, so there is no mismatch to mark there. A value of unknown type (`A=FNs`, `A$=EVAL"B$"`; BASIC II and IV give a
     `FN` the type of whatever its executed `=` returns, whatever its name) is not marked, nor is a value with a mismatch
     of its own, which is marked once, at the first. `READ` and `INPUT` depend on the data, and are not marked. Two
     cases wait while the line is typed: a word at the end that may grow into a keyword of the right type (`A$=L`, for

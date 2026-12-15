@@ -30,5 +30,11 @@
   ["LET A=A$=\"a\"", "ok", "#464"],
   ["@%=&90A", "ok", "#464"],
   ["FORI=1TO2:NEXT", "ok", "#464"],
-  ["FORI=A TO3:NEXT", "ok", "#464"]
+  ["FORI=A TO3:NEXT", "ok", "#464"],
+  ["LET HIMEM=\"x\"", "Syntax error", "#464"],
+  ["LET PAGE=B$", "Syntax error", "#464"],
+  ["LET TIME=1", "Syntax error", "#464"],
+  ["LET PTR#0=B$", "Syntax error", "#464"],
+  ["LET EXT#0=B$", "Syntax error", "#464"],
+  ["LET TIME$=1", "Syntax error", "#464"]
 ]

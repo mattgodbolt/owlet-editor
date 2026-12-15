@@ -33,5 +33,11 @@
   ["FORI=A TO3:NEXT", "ok", "#464"],
   ["TIME$=\"x\"", "ok", "#464"],
   ["A$=TIME$", "ok", "#464"],
-  ["TIME$=A$", "ok", "#464"]
+  ["TIME$=A$", "ok", "#464"],
+  ["LET HIMEM=\"x\"", "Syntax error", "#464"],
+  ["LET PAGE=B$", "Syntax error", "#464"],
+  ["LET TIME=1", "Syntax error", "#464"],
+  ["LET PTR#0=B$", "Syntax error", "#464"],
+  ["LET EXT#0=B$", "Syntax error", "#464"],
+  ["LET TIME$=1", "Syntax error", "#464"]
 ]
