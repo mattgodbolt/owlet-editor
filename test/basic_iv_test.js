@@ -342,6 +342,14 @@ describe("BASIC IV", () => {
             .map(problem => text.slice(problem.start, problem.end));
         expect(marked).toEqual(expected);
     });
+    it("should wait for a $ after a lone name given to TIME$ while the cursor is at its end", () => {
+        const red = at =>
+            highlightLine("TIME$=B", BasicIVDialect, false, at).tokens.some(token =>
+                token.type.startsWith("invalid"),
+            );
+        assert.strictEqual(red(7), false);
+        assert.strictEqual(red(null), true);
+    });
     it.each([["EDITED=FALSE"], ["EDIT 10"], ["A=1:ED."], ["IF A THEN EDIT"]])(
         "should say Syntax error at %j, where a program starts a statement with EDIT",
         text => {

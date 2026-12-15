@@ -1620,8 +1620,12 @@ describe("Type mismatches", () => {
         ["A=B$ ", 5, false, true],
         ["A=B$:X=1", 4, false, true],
         ["A=B$:X=1", 2, true, false],
+        ["A$=B", 4, false, true],
         ["A$=B", 3, true, false],
         ["A$=B", null, true, false],
+        ["A$=B%", 5, true, false],
+        ["A$=B:X=1", 4, false, true],
+        ["A$=B:X=1", 2, true, false],
     ])(
         "%s with the cursor at %s should be red: %s, noting the cursor: %s",
         (text, at, red, noted) => {

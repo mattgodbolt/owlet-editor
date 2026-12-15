@@ -667,7 +667,11 @@ export class Recogniser {
         this.expression();
         const {type} = this;
         if (!type || type === target || this.problems.length > marked || !ends()) return;
-        if (this.couldBecomeFit(equals, target) || (type === Str && this.typingAtEnd())) return;
+        if (
+            this.couldBecomeFit(equals, target) ||
+            ((type === Str || this.loneName(equals)) && this.typingAtEnd())
+        )
+            return;
         this.mismatch(equals, `= cannot assign ${type} to ${target}`);
     }
 
@@ -691,6 +695,16 @@ export class Recogniser {
                 keyword.length > typed.length &&
                 keyword.startsWith(typed) &&
                 [target, undefined].includes(typeOfKeyword(keyword)),
+        );
+    }
+
+    // Whether the value is one name with no type suffix, which a $ typed next could make a string.
+    loneName(equals) {
+        const word = this.last;
+        return (
+            word.kind === "name" &&
+            !/[%$]$/.test(word.text) &&
+            !this.lexer.text.slice(equals.end, word.start).trim()
         );
     }
 
