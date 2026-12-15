@@ -1876,6 +1876,22 @@ describe("BasicWatch waits", () => {
                 );
             });
 
+            it.each([
+                ["a full printer buffer", "VDU2:FOR L=1 TO 300:PRINT L:NEXT", "printer"],
+                ["output not sent to the printer", "FOR L=1 TO 300:PRINT L:NEXT", "none"],
+                [
+                    "a few characters sent to the printer",
+                    "VDU2:PRINT 1:VDU3:REPEAT UNTIL 0",
+                    "none",
+                ],
+            ])("reads the wait for %s as %s", async (_, line, kind) => {
+                const {booted, watch} = await watching(machine, [line]);
+                const reads = (await framesRead(booted, watch, 80)).slice(30);
+                expect(new Set(reads.map(({wait}) => wait?.kind))).toEqual(
+                    new Set([kind === "none" ? undefined : kind]),
+                );
+            });
+
             it("says paged mode with room left on the screen is running, not waiting", async () => {
                 const {booted, watch} = await watching(machine, [
                     "VDU14:PRINT 1",
