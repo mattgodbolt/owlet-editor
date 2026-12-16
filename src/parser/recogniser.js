@@ -108,7 +108,7 @@ const Relations = names("= < > <= >= <>");
 const Sums = names("+ -");
 const Products = names("* /");
 // What a value is, where BASIC would give "Type mismatch" if the line ran and it were the other; undefined is not known.
-const Str = "a string";
+export const Str = "a string";
 const Num = "a number";
 const StringArgument = names("ASC EVAL LEN VAL OPENIN OPENOUT OPENUP");
 const UnknownResult = names("EVAL FN");
@@ -121,7 +121,7 @@ const SpcNeeds = needs("SPC");
 // Type mismatch if the unknown turns out to be the other type), and not known if they are known and differ.
 const sumType = (left, right) => (left && right && left !== right ? undefined : (left ?? right));
 const typeOfName = text => (text.endsWith("$") ? Str : Num);
-const typeOfKeyword = keyword =>
+export const typeOfKeyword = keyword =>
     UnknownResult.has(keyword) ? undefined : typeOfName(keyword.replace(/\($/, ""));
 
 // `unfinished` is an error only because the line ends: more text could still make it valid.
@@ -1509,6 +1509,13 @@ export class ExpectingRecogniser extends Recogniser {
         this.words = new Set();
         this.statementNext = false;
         this.lastStatementStart = 0;
+        this.expected = undefined;
+    }
+
+    // The type the value must have when the text ends right after an assignment's "=", where the word typed starts it.
+    assigned(target, ends) {
+        if (this.peek().kind === "end") this.expected = target;
+        super.assigned(target, ends);
     }
 
     isKeyword(...keywords) {

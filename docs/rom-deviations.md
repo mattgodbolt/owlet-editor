@@ -239,6 +239,10 @@ BASIC does, and shows as an error.
     cases wait while the line is typed: a word at the end that may grow into a keyword of the right type (`A$=L`, for
     `LEFT$(`), and, on BASIC IV, `A$=TIME` (for `TIME$`, while the cursor is at the end of the statement); a string given to a number with the cursor at the end of the
     statement (`A=B$`, which may become `A=B$="x"`); and a lone name with no `%` or `$` as the whole value of a string target (`A$=B`, which may grow a `$`), which is red once the cursor leaves it or the line has been idle.
+    Completions right after the `=` of such an assignment (`A=L`, `A$=L`, `LET A=L`, `FORI=L`) offer only the words
+    that give the target's type: `A=L` offers `LEN`, `LN`, `LOG` and `LOMEM`, and `A$=L` offers `LEFT$(`. A word of
+    unknown type (`FN`, `EVAL`, and `TIME` on BASIC IV, which may become `TIME$`) is kept. This is stricter than BASIC,
+    as `A=LEFT$(B$,1)="x"` runs, and it is only the first word of the value (`A=1+L` and `A=(L` offer both types).
     Suggested by Olly Betts on #464. The recorded rows for #464 are what BASIC runs without complaint and is not marked
     (`A=A$="a"`, `A$=+X$`, `A=FNf`, `FORI=A TO3:NEXT`, `TIME$="x"`); a mark is in text that is unread when the statement
     cannot run (`IF0THENA=X$`), so none is a row the ROM reads and Owlet marks.

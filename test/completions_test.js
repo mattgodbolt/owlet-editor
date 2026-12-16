@@ -153,7 +153,7 @@ describe("Completions", () => {
     it("should offer TOP, SPC, TAB(, LINE, TO, STEP, THEN, ON, OFF and ERROR only where the ROM reads them", () => {
         const cases = [
             // [text, every completion offered]
-            ["A=S‸", ["SGN", "SIN", "SQR", "STR$", "STRING$("]],
+            ["A=S‸", ["SGN", "SIN", "SQR"]],
             ["A=T‸", ["TAN", "TIME", "TOP", "TRUE"]],
             ["PRINT T‸", ["TAB(", "TAN", "TIME", "TOP", "TRUE"]],
             ["[LDA #T‸", ["TAN", "TIME", "TOP", "TRUE"]],
@@ -167,7 +167,7 @@ describe("Completions", () => {
             ["FOR I=1 TO 2:X=T‸", ["TAN", "TIME", "TOP", "TRUE"]],
             ["PRINT S‸", ["SGN", "SIN", "SPC", "SQR", "STR$", "STRING$("]],
             ["PRINT 1;T‸", ["TAB(", "TAN", "TIME", "TOP", "TRUE"]],
-            ["PRINT 1:A=S‸", ["SGN", "SIN", "SQR", "STR$", "STRING$("]],
+            ["PRINT 1:A=S‸", ["SGN", "SIN", "SQR"]],
             ["INPUT S‸", ["SPC"]],
             ["INPUT L‸", ["LINE"]],
             ["PRINT L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
@@ -204,6 +204,43 @@ describe("Completions", () => {
             ["PRINT SPC 3:S‸", ["SOUND", "STOP"]],
         ];
         for (const [text, expected] of cases) assert.deepStrictEqual(offered(text), expected, text);
+    });
+
+    // After an assignment's "=" only a word that gives the target's type is offered (#464); a word of unknown type
+    // (FN, EVAL, and TIME on BASIC IV, which may be TIME$) stays. Later operands and brackets are not filtered.
+    it("should offer only words of the target's type right after an assignment's =", () => {
+        const cases = [
+            // [text, every completion offered]
+            ["A=L‸", ["LEN", "LN", "LOG", "LOMEM"]],
+            ["A%=L‸", ["LEN", "LN", "LOG", "LOMEM"]],
+            ["LET A=L‸", ["LEN", "LN", "LOG", "LOMEM"]],
+            ["!80=L‸", ["LEN", "LN", "LOG", "LOMEM"]],
+            ["TIME=C‸", ["COS", "COUNT"]],
+            ["X=1:A=L‸", ["LEN", "LN", "LOG", "LOMEM"]],
+            ["FORI=L‸", ["LEN", "LN", "LOG", "LOMEM"]],
+            ["A$=L‸", ["LEFT$("]],
+            ["$80=L‸", ["LEFT$("]],
+            ["LET A$=L‸", ["LEFT$("]],
+            ["IF 1 THEN A$=L‸", ["LEFT$("]],
+            ["A$=S‸", ["STR$", "STRING$("]],
+            ["A$=C‸", ["CHR$"]],
+            ["A=I‸", ["INKEY", "INSTR(", "INT"]],
+            ["A$=I‸", ["INKEY$"]],
+            ["A$=G‸", ["GET$"]],
+            ["A=M‸", []],
+            ["A$=A‸", []],
+            ["A$=E‸", ["EVAL"]],
+            ["A$=F‸", ["FN"]],
+            // Not right after the "=": as before.
+            ["A=1+L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
+            ["A=(L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
+            ["A=B$=L‸", ["LEFT$(", "LEN", "LN", "LOG"]],
+            ["PRINT 1+L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
+        ];
+        for (const [text, expected] of cases) assert.deepStrictEqual(offered(text), expected, text);
+        assert.deepStrictEqual(offered("A$=T‸", BasicIVDialect), ["TIME"]);
+        assert.deepStrictEqual(offered("TIME$=T‸", BasicIVDialect), ["TIME"]);
+        expect(offered("A=T‸", BasicIVDialect)).toContain("TIME");
     });
 
     // BASIC raises Type mismatch when it runs a binary operator after a string (or a string function argument that
