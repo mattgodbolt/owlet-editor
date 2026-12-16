@@ -1373,17 +1373,27 @@ describe("The spellings the grammar names", () => {
 // BASIC raises Type mismatch when it runs the line, so what is marked is stricter than the ROM, as
 // docs/rom-deviations.md says.
 // BASIC II and IV stop with "FOR variable" at a FOR whose variable is a string, an indirection or a pseudo-variable,
-// whatever the start value is, before they read the start value. So the start value's own type is never marked there
-// (#464). The string and $ indirection forms are a run-time error and not marked; the pseudo-variables are not
-// variables to the recogniser, and are marked.
+// whatever the start value is, before they read the start value (#464). A string variable's = is marked, as an
+// assignment of the loop's number to it, unless the start value is itself marked, and the start value's own type is
+// never marked there. The pseudo-variables are not variables to the recogniser, and are marked as such.
 describe("FOR with a variable that is not a numeric variable", () => {
     const marks = (text, dialect) =>
         programProblems(readLines(text, dialect)).map(({start, end}) => text.slice(start, end));
     it.each([
-        ["FORA$=1TO10", []],
-        ['FORA$="A"TO"Z"', []],
-        ["FOR$@%=1TO10", []],
-        ['FOR$@%="A"TO"Z"', []],
+        ["FORA$=1TO10", ["="]],
+        ['FORA$="A"TO"Z"', ["="]],
+        ["FOR$@%=1TO10", ["="]],
+        ['FOR$@%="A"TO"Z"', ["="]],
+        ["DIMA$(1):FORA$(1)=1TO10", ["="]],
+        ['DIMA$(1):FORA$(1)="a"TO"b"', ["="]],
+        ["FORA$=B$TO3", ["="]],
+        ["FORA$=1+B$TO3", ["+"]],
+        ["DIMA(1):FORA(1)=1TO10", []],
+        ["DIMA%(1):FORA%(1)=1TO10", []],
+        ["FORA=1TO10", []],
+        ["FORA%=1TO3", []],
+        ["FORA?1=1TO3", []],
+        ["FOR!M=1TO3", []],
         ["FORPAGE=1TO9", ["PAGE=1TO9"]],
         ["FORLOMEM=1TO9", ["LOMEM=1TO9"]],
         ["FORHIMEM=1TO9", ["HIMEM=1TO9"]],
@@ -1398,6 +1408,20 @@ describe("FOR with a variable that is not a numeric variable", () => {
         for (const dialect of [ModelBDialect, BasicIVDialect])
             assert.deepStrictEqual(marks(text, dialect), expected);
     });
+});
+
+// BASIC reads a \ as a comment only in an assembler block; anywhere else it is "Syntax error" (checked on both ROMs),
+// and no assignment mark is added in front of it.
+describe("A backslash outside an assembler block", () => {
+    it.each(["A=B$ \\ trailing junk", "\\ not a comment", "A=1 \\ not a comment"])(
+        "%s should be a syntax error and nothing else",
+        text => {
+            for (const dialect of [ModelBDialect, BasicIVDialect]) {
+                const problems = programProblems(readLines(text, dialect));
+                assert.ok(problems.length > 0 && problems.every(p => !p.stricter), text);
+            }
+        },
+    );
 });
 
 describe("Type mismatches", () => {
@@ -1612,7 +1636,6 @@ describe("Type mismatches", () => {
         'X$="A"-1',
         "A=B$ REM comment",
         "LEFT$(A$,1)=B$",
-        "FORI$=1TO2",
         "A=1",
         'A$="x"',
         "A$=LEFT$(B$,1)",

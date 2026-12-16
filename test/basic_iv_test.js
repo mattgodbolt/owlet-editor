@@ -342,6 +342,23 @@ describe("BASIC IV", () => {
             .map(problem => text.slice(problem.start, problem.end));
         expect(marked).toEqual(expected);
     });
+    // TIME at the end of the statement the cursor is in may become TIME$, so A$=TIME is red only once the cursor leaves it.
+    it.each([
+        ["A$=TIME", 7, false],
+        ["A$=TIME", null, true],
+        ["A$=TIME:X=1", 7, false],
+        ["A$=TIME:X=1", 11, true],
+        ["A$=TIME:X=1", 2, true],
+        ["A$=TIME ", 8, false],
+        ["A$=TIME+1", 9, true],
+    ])("%s with the cursor at %s should be red: %s", (text, at, red) => {
+        const line = highlightLine(text, BasicIVDialect, false, at);
+        assert.strictEqual(
+            line.tokens.some(token => token.type.startsWith("invalid")),
+            red,
+        );
+        assert.strictEqual(line.endsAtCursor, !red && at !== null);
+    });
     it("should wait for a $ after a lone name given to TIME$ while the cursor is at its end", () => {
         const red = at =>
             highlightLine("TIME$=B", BasicIVDialect, false, at).tokens.some(token =>

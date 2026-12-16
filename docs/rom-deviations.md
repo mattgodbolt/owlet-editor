@@ -233,11 +233,11 @@ BASIC does, and shows as an error.
   `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
   - **Assignments** (`A=B$`, `A$=1`, `D(1)=B$`, `!80=A$`, `$M=1`, `TIME=B$`, `PTR#0=B$`, `FORI="x"TO2`, and on BASIC IV
     `TIME$=1` and `EXT#0=A$`) are red at the `=` when the value is a string for a number or a
-    number for a string, on both machines, and `LET` may start the others. Both ROMs give `Syntax error` for `LET` before `TIME`, `HIMEM`, `LOMEM`, `PAGE`, `PTR#`, `EXT#` and `TIME$`, which is already red, so there is no mismatch to mark there. A value of unknown type (`A=FNs`, `A$=EVAL"B$"`; BASIC II and IV give a
+    number for a string, on both machines, and `LET` may start the others. Both ROMs give `Syntax error` for `LET` before `TIME`, `HIMEM`, `LOMEM`, `PAGE`, `PTR#`, `EXT#` and `TIME$`, which is already red, so there is no mismatch to mark there. A `FOR` on a string variable (`FORA$=1TO10`, `FOR$@%=1TO10`, `FORA$(1)=1TO10`) is red at its `=` as a number given to a string: BASIC stops with `FOR variable` whatever the start value is, so that mark is made whatever follows, unless the start value is itself marked. The limit and step of a `FOR` are not checked. A value of unknown type (`A=FNs`, `A$=EVAL"B$"`; BASIC II and IV give a
     `FN` the type of whatever its executed `=` returns, whatever its name) is not marked, nor is a value with a mismatch
     of its own, which is marked once, at the first. `READ` and `INPUT` depend on the data, and are not marked. Three
     cases wait while the line is typed: a word at the end that may grow into a keyword of the right type (`A$=L`, for
-    `LEFT$(`), and, on BASIC IV, `A$=TIME` (for `TIME$`); a string given to a number with the cursor at the end of the
+    `LEFT$(`), and, on BASIC IV, `A$=TIME` (for `TIME$`, while the cursor is at the end of the statement); a string given to a number with the cursor at the end of the
     statement (`A=B$`, which may become `A=B$="x"`); and a lone name with no `%` or `$` as the whole value of a string target (`A$=B`, which may grow a `$`), which is red once the cursor leaves it or the line has been idle.
     Suggested by Olly Betts on #464. The recorded rows for #464 are what BASIC runs without complaint and is not marked
     (`A=A$="a"`, `A$=+X$`, `A=FNf`, `FORI=A TO3:NEXT`, `TIME$="x"`); a mark is in text that is unread when the statement

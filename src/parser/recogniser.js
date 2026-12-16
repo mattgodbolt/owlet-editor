@@ -683,12 +683,12 @@ export class Recogniser {
         if (
             this.probing ||
             !["name", "keyword"].includes(word.kind) ||
-            word.end !== text.length ||
             text.slice(equals.end, word.start).trim()
         )
             return false;
         if (this.basicIV && target === Str && word.kw?.keyword === "TIME")
             return this.typingAtEnd();
+        if (word.end !== text.length) return false;
         const typed = text.slice(word.start).toUpperCase();
         return completions(false, this.dialect).some(
             keyword =>
@@ -696,6 +696,15 @@ export class Recogniser {
                 keyword.startsWith(typed) &&
                 [target, undefined].includes(typeOfKeyword(keyword)),
         );
+    }
+
+    // BASIC stops with "FOR variable" at a string loop variable, whatever it is given, so the "=" is red unless the
+    // value is itself marked first: the loop counts in numbers.
+    stringLoop(equals) {
+        const marked = this.problems.length;
+        this.expression();
+        if (this.problems.length === marked)
+            this.mismatch(equals, "= cannot assign a number to a string");
     }
 
     // Whether the value is one name with no type suffix, which a $ typed next could make a string.
@@ -1365,9 +1374,8 @@ export class Recogniser {
 
     FOR() {
         const string = this.variable(null);
-        this.expectPunct("=");
-        // A string variable is a "FOR variable" error, whatever it is given.
-        if (string) this.expression();
+        const equals = this.expectPunct("=");
+        if (string) this.stringLoop(equals);
         else this.assigned(Num, () => this.peek().kw?.keyword === "TO");
         if (!this.isKeyword("TO")) this.failBeforeKeyword("No TO");
         this.next();
