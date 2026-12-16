@@ -5,7 +5,7 @@ import {canStartStatement} from "./parser/dialect";
 import {LanguageId} from "./bbcbasic";
 import {programSymbols} from "./occurrences";
 import {readLines} from "./parser/highlight";
-import {ExpectingRecogniser, Recogniser} from "./parser/recogniser";
+import {ExpectingRecogniser, Recogniser, Str, typeOfKeyword} from "./parser/recogniser";
 
 const TextKinds = new Set(["string", "comment", "data", "oscli"]);
 
@@ -133,11 +133,19 @@ export function completionContext(text, dialect) {
             ]),
         ];
     }
+    if (reading.expected)
+        candidates = candidates.filter(word => fitsValue(word, reading.expected, dialect));
     return {
         startColumn,
         labels: keepingLineReadable(candidates, reading, line.slice(startColumn - 1), dialect),
     };
 }
+
+// Whether a keyword gives the type an assignment's value must have; one of unknown type fits, as does TIME on BASIC IV,
+// which may become TIME$.
+const fitsValue = (keyword, expected, dialect) =>
+    [expected, undefined].includes(typeOfKeyword(keyword)) ||
+    (dialect.basicIV && keyword === "TIME");
 
 // Where the statement the text ends in starts: after the last colon or ELSE.
 function statementStartIn(tokens) {
@@ -187,6 +195,8 @@ function keepingLineReadable(candidates, reading, word, dialect) {
     if (tried.key !== key) tried = {key, results: new Map()};
     const readable = candidate => {
         if (!tried.results.has(candidate)) {
+            // TIME may become TIME$, so the probe, which reads it as a number, would drop it.
+            if (candidate === "TIME" && dialect.basicIV && reading.expected === Str) return true;
             const text = statement + candidate;
             const probe = new Recogniser(text, inAssembler, dialect, true);
             // valid() stops at the ELSE, so it never sees that IF ELSE and ON ELSE have no value before it.
