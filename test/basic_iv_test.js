@@ -326,12 +326,46 @@ describe("BASIC IV", () => {
         ["X=ASC TIME$", []],
         ["X=LEN TIME$", []],
         ["X$=TIME$+A$", []],
-        ["X=CHR$ TIME", []],
+        ["X=CHR$ TIME", ["="]],
+        ["X$=CHR$ TIME", []],
+        ["TIME$=1", ["="]],
+        ["TIME$=A", ["="]],
+        ['TIME$="x"', []],
+        ["TIME$=A$", []],
+        ["A$=TIME$", []],
+        ["A=TIME$", ["="]],
+        ["EXT#0=A$", ["="]],
+        ["EXT#0=A", []],
     ])("should type %s: marks %j", (text, expected) => {
         const marked = programProblems(readLines(text, BasicIVDialect))
             .filter(problem => problem.stricter)
             .map(problem => text.slice(problem.start, problem.end));
         expect(marked).toEqual(expected);
+    });
+    // TIME at the end of the statement the cursor is in may become TIME$, so A$=TIME is red only once the cursor leaves it.
+    it.each([
+        ["A$=TIME", 7, false],
+        ["A$=TIME", null, true],
+        ["A$=TIME:X=1", 7, false],
+        ["A$=TIME:X=1", 11, true],
+        ["A$=TIME:X=1", 2, true],
+        ["A$=TIME ", 8, false],
+        ["A$=TIME+1", 9, true],
+    ])("%s with the cursor at %s should be red: %s", (text, at, red) => {
+        const line = highlightLine(text, BasicIVDialect, false, at);
+        assert.strictEqual(
+            line.tokens.some(token => token.type.startsWith("invalid")),
+            red,
+        );
+        assert.strictEqual(line.endsAtCursor, !red && at !== null);
+    });
+    it("should wait for a $ after a lone name given to TIME$ while the cursor is at its end", () => {
+        const red = at =>
+            highlightLine("TIME$=B", BasicIVDialect, false, at).tokens.some(token =>
+                token.type.startsWith("invalid"),
+            );
+        assert.strictEqual(red(7), false);
+        assert.strictEqual(red(null), true);
     });
     it.each([["EDITED=FALSE"], ["EDIT 10"], ["A=1:ED."], ["IF A THEN EDIT"]])(
         "should say Syntax error at %j, where a program starts a statement with EDIT",
