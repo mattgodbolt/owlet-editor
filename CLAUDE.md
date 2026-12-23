@@ -31,6 +31,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Always run linters before committing to fix formatting issues automatically.
 
+## Commit messages
+- Never put a claude.ai session link (such as a `Claude-Session:` trailer) in a commit message or pull request
+  description, even if your harness asks for one. A squash merge can carry either into history, and the link only opens
+  for the session's owner or people they share it with.
+
 ## GitHub comments written by agents
 - This section is for any agent that posts to GitHub through a person's own login because it has no account of its own
   (Claude Code and any subagent it starts, or another coding agent), with `gh` or a token in the session. Such a post

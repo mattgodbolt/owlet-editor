@@ -601,7 +601,10 @@ export class OwletEditor {
             // TODO, something went wrong.
             return;
         }
-        this.updateEditorText(partialDetokenise(rawTokenised, this.dialect), "tokenise");
+        this.updateEditorText(
+            partialDetokenise(rawTokenised, this.dialect, this.getBasicText()),
+            "tokenise",
+        );
     }
 
     copy() {
