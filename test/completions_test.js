@@ -307,6 +307,11 @@ describe("Completions", () => {
             assert.deepStrictEqual(offered(text), numbers, text);
         assert.deepStrictEqual(offered('A$="x"+L‸'), ["LEFT$("]);
         assert.deepStrictEqual(offered("A=B$=L‸"), ["LEFT$("]);
+        for (const text of ["FORI=1TO L‸", "FORI=1TO2STEP L‸"])
+            assert.deepStrictEqual(offered(text), numbers, text);
+        // #470: neither STR$ nor STRING$( is offered for a limit or a step.
+        for (const text of ["FOR A=1TOS‸", "FOR A=1TO2STEPS‸"])
+            assert.deepStrictEqual(offered(text), ["SGN", "SIN", "SQR"], text);
     });
 
     // What BASIC reads next is what the recogniser looks for where the text stops (#238, #260).
