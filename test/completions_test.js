@@ -207,7 +207,7 @@ describe("Completions", () => {
     });
 
     // After an assignment's "=" only a word that gives the target's type is offered (#464); a word of unknown type
-    // (FN, EVAL, and TIME on BASIC IV, which may be TIME$) stays. Later operands and brackets are not filtered.
+    // (FN, EVAL, and TIME on BASIC IV, which may be TIME$) stays. Brackets are not filtered.
     it("should offer only words of the target's type right after an assignment's =", () => {
         const cases = [
             // [text, every completion offered]
@@ -232,10 +232,8 @@ describe("Completions", () => {
             ["A$=E‸", ["EVAL"]],
             ["A$=F‸", ["FN"]],
             // Not right after the "=": as before.
-            ["A=1+L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
             ["A=(L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
-            ["A=B$=L‸", ["LEFT$(", "LEN", "LN", "LOG"]],
-            ["PRINT 1+L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
+            ["PRINT +L‸", ["LEFT$(", "LEN", "LN", "LOG", "LOMEM"]],
         ];
         for (const [text, expected] of cases) assert.deepStrictEqual(offered(text), expected, text);
         assert.deepStrictEqual(offered("A$=T‸", BasicIVDialect), ["TIME"]);
@@ -262,7 +260,7 @@ describe("Completions", () => {
             ['PRINT LEN"X"A‸', ["ABS", "ACS", "ADVAL", "AND", "ASC", "ASN", "ATN"]],
             ["PRINT LEN G‸", ["GET$"]],
             ["PRINT ABS G‸", ["GET"]],
-            ["PRINT X$(1)+A‸", ["ABS", "ACS", "ADVAL", "ASC", "ASN", "ATN"]],
+            ["PRINT X$(1)+A‸", []],
             ["PRINT FNx D‸", ["DEG", "DIV"]],
             ["PRINT 1+FNn A‸", ["ABS", "ACS", "ADVAL", "AND", "ASC", "ASN", "ATN"]],
             ['PRINT"x"+FNs A‸', ["ABS", "ACS", "ADVAL", "ASC", "ASN", "ATN"]],
@@ -280,6 +278,35 @@ describe("Completions", () => {
             ["X=ASC T‸", []],
         ];
         for (const [text, expected] of cases) assert.deepStrictEqual(offered(text), expected, text);
+    });
+
+    // An operator says what type may follow it: a number, or whatever is on its left (#471).
+    it("should offer only words of the type an operator takes right after it", () => {
+        const numbers = ["LEN", "LN", "LOG", "LOMEM"];
+        const after = [
+            "OR",
+            "AND",
+            "EOR",
+            ">",
+            "<",
+            "<=",
+            ">=",
+            "-",
+            "*",
+            "/",
+            "^",
+            "=",
+            "<>",
+            "+",
+        ];
+        for (const operator of after)
+            assert.deepStrictEqual(offered(`IF A ${operator} L‸`), numbers, operator);
+        for (const operator of ["=", "<>", "<", ">=", "+"])
+            assert.deepStrictEqual(offered(`IF A$${operator}L‸`), ["LEFT$("], operator);
+        for (const text of ["IF NOT L‸", "IF -L‸", "A=1+L‸", "PRINT 1 MOD L‸", "PRINT 1 DIV L‸"])
+            assert.deepStrictEqual(offered(text), numbers, text);
+        assert.deepStrictEqual(offered('A$="x"+L‸'), ["LEFT$("]);
+        assert.deepStrictEqual(offered("A=B$=L‸"), ["LEFT$("]);
     });
 
     // What BASIC reads next is what the recogniser looks for where the text stops (#238, #260).

@@ -658,32 +658,54 @@ export class Recogniser {
         this.assigned(string ? Str : Num);
     }
 
+    // Told the type a value must have where the text ends just before it, for completions.
+    expecting() {}
+
+    // Reads a value that BASIC would stop at with "Type mismatch" when it ran if it were not of `target`'s type, and
+    // marks its first token if it is the other. A `target` of undefined takes either.
+    value(target, read, message) {
+        const after = this.last;
+        const first = this.peek();
+        const marked = this.problems.length;
+        if (first.kind === "end") this.expecting(target);
+        read();
+        if (this.problems.length === marked && this.misfit(after, target))
+            this.mismatch(first, message(this.type));
+    }
+
+    // Whether the value read after `after` is of the wrong type, and no more typing could mend it.
+    misfit(after, target) {
+        const {type} = this;
+        return Boolean(
+            target &&
+            type &&
+            type !== target &&
+            !this.couldBecomeFit(after, target) &&
+            !((type === Str || this.loneName(after)) && this.typingAtEnd()),
+        );
+    }
+
     // Reads the value an assignment gives, and marks the "=" if BASIC would stop at it with "Type mismatch" when it ran:
     // it is stricter than the ROM, which does not see it until the assignment runs. A value of unknown type, or one that
     // is already marked, is not marked again.
     assigned(target, ends = () => this.atEnd()) {
         const equals = this.last;
         const marked = this.problems.length;
+        if (this.peek().kind === "end") this.expecting(target);
         this.expression();
-        const {type} = this;
-        if (!type || type === target || this.problems.length > marked || !ends()) return;
-        if (
-            this.couldBecomeFit(equals, target) ||
-            ((type === Str || this.loneName(equals)) && this.typingAtEnd())
-        )
-            return;
-        this.mismatch(equals, `= cannot assign ${type} to ${target}`);
+        if (this.problems.length > marked || !ends() || !this.misfit(equals, target)) return;
+        this.mismatch(equals, `= cannot assign ${this.type} to ${target}`);
     }
 
     // Whether the value is a lone word at the end of the line that may be the start of a longer keyword of the type the
     // target takes (A$=L is the start of LEFT$), or, typed on the Master, TIME that is to be TIME$.
-    couldBecomeFit(equals, target) {
+    couldBecomeFit(after, target) {
         const {text} = this.lexer;
         const word = this.last;
         if (
             this.probing ||
             !["name", "keyword"].includes(word.kind) ||
-            text.slice(equals.end, word.start).trim()
+            text.slice(after.end, word.start).trim()
         )
             return false;
         if (this.basicIV && target === Str && word.kw?.keyword === "TIME")
@@ -708,12 +730,12 @@ export class Recogniser {
     }
 
     // Whether the value is one name with no type suffix, which a $ typed next could make a string.
-    loneName(equals) {
+    loneName(after) {
         const word = this.last;
         return (
             word.kind === "name" &&
             !/[%$]$/.test(word.text) &&
-            !this.lexer.text.slice(equals.end, word.start).trim()
+            !this.lexer.text.slice(after.end, word.start).trim()
         );
     }
 
@@ -840,22 +862,16 @@ export class Recogniser {
     expression() {
         this.conjunction();
         while (this.isKeyword("OR", "EOR")) {
-            const operator = this.next();
-            this.numeric(operator, this.type, "before");
-            this.conjunction();
-            this.numeric(operator, this.type, "after");
+            this.numbers(this.next(), () => this.conjunction());
             this.type = Num;
         }
     }
 
-    // Tighter than OR and EOR, so X OR "Y" AND Z marks the AND.
+    // Tighter than OR and EOR, so X OR "Y" AND Z marks the "Y".
     conjunction() {
         this.relation();
         while (this.isKeyword("AND")) {
-            const operator = this.next();
-            this.numeric(operator, this.type, "before");
-            this.relation();
-            this.numeric(operator, this.type, "after");
+            this.numbers(this.next(), () => this.relation());
             this.type = Num;
         }
     }
@@ -866,11 +882,18 @@ export class Recogniser {
         if (!token.invalid) this.stricter(token, `Type mismatch: ${message}`);
     }
 
-    numeric(operator, type, side) {
+    // Reads the right side of an operator that takes numbers, and returns whether either side is a string. A string on
+    // the left is marked at the operator, which cannot follow it, and one on the right where it starts.
+    numbers(operator, read) {
         const what = operator.kw ? operator.kw.keyword : operator.text;
-        if (type !== Str) return false;
-        this.mismatch(operator, `${what} needs numbers, but ${type} is ${side} it`);
-        return true;
+        const message = (type, side) => `${what} needs numbers, but ${type} is ${side} it`;
+        if (this.type === Str) {
+            this.mismatch(operator, message(Str, "before"));
+            read();
+            return true;
+        }
+        this.value(Num, read, type => message(type, "after"));
+        return this.type === Str;
     }
 
     // BASIC compares only two values: X<Y<Z is an error.
@@ -879,12 +902,11 @@ export class Recogniser {
         if (this.peek().kind === "punct" && Relations.has(this.peek().text)) {
             const left = this.type;
             const operator = this.next();
-            this.sum();
-            if (left && this.type && left !== this.type)
-                this.mismatch(
-                    operator,
-                    `${operator.text} cannot compare ${left} with ${this.type}`,
-                );
+            this.value(
+                left,
+                () => this.sum(),
+                type => `${operator.text} cannot compare ${left} with ${type}`,
+            );
             this.type = Num;
         }
     }
@@ -898,25 +920,19 @@ export class Recogniser {
             (this.peek().kind === "punct" && Products.has(this.peek().text)) ||
             this.isKeyword("MOD", "DIV")
         ) {
-            const operator = this.next();
-            let wrong = this.numeric(operator, left, "before");
-            this.power();
-            wrong = this.numeric(operator, this.type, "after") || wrong;
-            left = wrong ? undefined : Num;
+            this.type = left;
+            left = this.numbers(this.next(), () => this.power()) ? undefined : Num;
         }
         this.type = left;
     }
 
-    // Tighter than a product, so 2*"x"^2 marks the ^.
+    // Tighter than a product, so 2*"x"^2 marks the "x" as what ^ cannot take.
     power() {
         this.operand();
         let left = this.type;
         while (this.isPunct("^")) {
-            const operator = this.next();
-            let wrong = this.numeric(operator, left, "before");
-            this.operand();
-            wrong = this.numeric(operator, this.type, "after") || wrong;
-            left = wrong ? undefined : Num;
+            this.type = left;
+            left = this.numbers(this.next(), () => this.operand()) ? undefined : Num;
         }
         this.type = left;
     }
@@ -926,13 +942,18 @@ export class Recogniser {
         let left = this.type;
         while (this.peek().kind === "punct" && Sums.has(this.peek().text)) {
             const operator = this.next();
-            const adds = operator.text === "+";
-            if (!adds) this.numeric(operator, left, "before");
-            this.product();
-            if (!adds) this.numeric(operator, this.type, "after");
-            else if (left && this.type && left !== this.type)
-                this.mismatch(operator, `+ cannot add ${this.type} to ${left}`);
-            left = adds ? sumType(left, this.type) : Num;
+            this.type = left;
+            if (operator.text === "-") {
+                this.numbers(operator, () => this.product());
+                left = Num;
+            } else {
+                this.value(
+                    left,
+                    () => this.product(),
+                    type => `+ cannot add ${type} to ${left}`,
+                );
+                left = sumType(left, this.type);
+            }
         }
         this.type = left;
     }
@@ -965,6 +986,7 @@ export class Recogniser {
     unnestedPrimary(want) {
         const token = this.peek();
         this.type = undefined;
+        if (token.kind === "end" && want) this.expecting(want.type);
         if (this.isPunct("?", "!", "$")) {
             this.next();
             const result = token.text === "$" ? Str : Num;
@@ -1512,10 +1534,9 @@ export class ExpectingRecogniser extends Recogniser {
         this.expected = undefined;
     }
 
-    // The type the value must have when the text ends right after an assignment's "=", where the word typed starts it.
-    assigned(target, ends) {
-        if (this.peek().kind === "end") this.expected = target;
-        super.assigned(target, ends);
+    // The type the value that the word typed starts must have.
+    expecting(type) {
+        this.expected = type;
     }
 
     isKeyword(...keywords) {

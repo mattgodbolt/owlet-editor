@@ -321,7 +321,7 @@ describe("BASIC IV", () => {
     it.each([
         ["X=CHR$ TIME$", ["TIME"]],
         ["X=ABS TIME$", ["TIME"]],
-        ["X=1+TIME$", ["+"]],
+        ["X=1+TIME$", ["TIME"]],
         ["X=ASC TIME", ["TIME"]],
         ["X=ASC TIME$", []],
         ["X=LEN TIME$", []],

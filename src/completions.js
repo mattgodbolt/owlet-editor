@@ -141,7 +141,7 @@ export function completionContext(text, dialect) {
     };
 }
 
-// Whether a keyword gives the type an assignment's value must have; one of unknown type fits, as does TIME on BASIC IV,
+// Whether a keyword gives the type a value must have; one of unknown type fits, as does TIME on BASIC IV,
 // which may become TIME$.
 const fitsValue = (keyword, expected, dialect) =>
     [expected, undefined].includes(typeOfKeyword(keyword)) ||
