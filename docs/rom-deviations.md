@@ -209,9 +209,11 @@ BASIC does, and shows as an error.
   is text the ROM never reads, so the oracle takes the mark on trust, as it does the assembler's.
 - **A string where BASIC wants a number, or the other way round** (`PRINT"X"DIV 2`, `X=1+"A"`, `X$="A"+1`, `X=LEN 5`,
   `PRINT STR$A$`, `X=EVAL 1`, `P.SPCA$`, `X=EOF#STR$1`, `P.?A$`, `P.$A$`, `P.-A$`). BASIC raises "Type mismatch" when it
-  runs such a statement, not when it reads it, so a program that never gets there is fine. A binary operator
-  (`- * / ^ MOD DIV AND OR EOR`) with a string on either side, and `+` or a comparison between a string and a number,
-  is red at the operator. What is given to a function or a prefix operator is red at its own first token (the
+  runs such a statement, not when it reads it, so a program that never gets there is fine. What is red is the
+  offending operand, at its first token (Olly Betts on #471): the right side of `- * / ^ MOD DIV AND OR EOR` if it is a
+  string, and the right side of `+` or a comparison if it is not the type of the left (`X=1+LEFT$(B$,1)` is red at
+  `LEFT$(`). A string on the left of an operator that takes numbers is red at the operator, which cannot follow it. The
+  right side of an operator waits while it is typed, as an assignment does (below). What is given to a function or a prefix operator is red at its own first token (the
   argument, not the function: `ABS` is fine in `X=ABS STR$1`, and `STR$` is red), as soon as that token is known to be
   the wrong type, so a word being typed is red whatever follows it, and completions do not offer `STR$` or `STRING$(`
   after `X=ABS S`, or `INT` and `INKEY` after `X=ASC I`. The functions `ASC`, `EVAL`, `LEN`, `VAL`, `OPENIN`, `OPENOUT`
@@ -224,7 +226,7 @@ BASIC does, and shows as an error.
   `STRING$(` and `TAB(`, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes
   a string through (`P.+A$` runs), so it is not marked. A `+` of a known type and an unknown one has the known type,
   as the line is a Type mismatch if the unknown turns out to be the other (`IFA$=1+FNn P."X"` and `IFA%="x"+FNs P."X"`
-  are red at the `=`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. Operators bind in BASIC's order, tightest first: `^`, then `* / MOD DIV`, then `+ -`, then comparisons, then `AND`, then `OR` and `EOR`. So `"x"+FNs*2` is red at the `+`, not the `*`, `IF 2*"x"^2` is red at the `^`, and `IF X OR "Y" AND Z` is red at the `AND`, not the `OR`. A `^` or product that was itself marked has no type, so the operator round it is not marked as well. The oracle cannot test
+  are red at the `1` and the `"x"`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. Operators bind in BASIC's order, tightest first: `^`, then `* / MOD DIV`, then `+ -`, then comparisons, then `AND`, then `OR` and `EOR`. So `"x"+FNs*2` is red at the `FN`, the right side of the `+`, `IF 2*"x"^2` is red at the `"x"`, and `IF X OR "Y" AND Z` is red at the `"Y"`. A `^` or product that was itself marked has no type, so the operator round it is not marked as well. The oracle cannot test
   these marks: a statement that stops with Type mismatch is inconclusive, and in one that does not run (`IF 0 THEN`)
   the mark is in text BASIC never reads. The other half is the rows recorded for #331 (including `IFA%=1+FNf P."X"`
   and `X=1+FNf`) and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`, `X$="A"+"B"`, `X=ASC GET$`,
@@ -240,9 +242,10 @@ BASIC does, and shows as an error.
     `LEFT$(`), and, on BASIC IV, `A$=TIME` (for `TIME$`, while the cursor is at the end of the statement); a string given to a number with the cursor at the end of the
     statement (`A=B$`, which may become `A=B$="x"`); and a lone name with no `%` or `$` as the whole value of a string target (`A$=B`, which may grow a `$`), which is red once the cursor leaves it or the line has been idle.
     Completions right after the `=` of such an assignment (`A=L`, `A$=L`, `LET A=L`, `FORI=L`) offer only the words
-    that give the target's type: `A=L` offers `LEN`, `LN`, `LOG` and `LOMEM`, and `A$=L` offers `LEFT$(`. A word of
+    that give the target's type, and so do completions right after an operator or a function, which takes a number or,
+    for `+` and a comparison, the type on its left (`A=1+L`, `IF NOT L`, `IF -L`; `IF A$>L` offers `LEFT$(`): `A=L` offers `LEN`, `LN`, `LOG` and `LOMEM`, and `A$=L` offers `LEFT$(`. A word of
     unknown type (`FN`, `EVAL`, and `TIME` on BASIC IV, which may become `TIME$`) is kept. This is stricter than BASIC,
-    as `A=LEFT$(B$,1)="x"` runs, and it is only the first word of the value (`A=1+L` and `A=(L` offer both types).
+    as `A=LEFT$(B$,1)="x"` runs. A bracket and a unary `+` take either type (`A=(L`, `PRINT +L`).
     Suggested by Olly Betts on #464. The recorded rows for #464 are what BASIC runs without complaint and is not marked
     (`A=A$="a"`, `A$=+X$`, `A=FNf`, `FORI=A TO3:NEXT`, `TIME$="x"`); a mark is in text that is unread when the statement
     cannot run (`IF0THENA=X$`), so none is a row the ROM reads and Owlet marks.
