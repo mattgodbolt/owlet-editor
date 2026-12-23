@@ -44,7 +44,7 @@ export default defineConfig(({command}) => ({
         }),
         viteStaticCopy({
             targets: [
-                // make roms fetches it there; jsbeeb's own ROMs, sounds and worklets the build finds through jsbeeb.
+                // See GxrRomUrl in src/emulator.js.
                 {
                     src: "node_modules/jsbeeb/public/roms/gxr.rom",
                     dest: "roms",
