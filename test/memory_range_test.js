@@ -205,7 +205,7 @@ describe("Shadow RAM on the Master", () => {
     it("reads as the program does even when a frame ends in the OS's VDU driver, which sees shadow RAM", async () => {
         const {testMachine} = await ran("Master", ShadowProgram);
         // The CPU reads &3000 to &7FFF as the code it last ran sees it, which in the VDU driver is the screen.
-        const seesScreen = () => testMachine.processor.peekmem(0x7000) !== 0x5a;
+        const seesScreen = () => testMachine.memory.read(0x7000)[0] !== 0x5a;
         for (let tries = 0; tries < 10000 && !seesScreen(); ++tries) await testMachine.runFor(7);
         expect(seesScreen()).toBe(true);
         expect(readRange(testMachine, ProgramView, {start: 0x7000, end: 0x7000})[0]).toBe(0x5a);
