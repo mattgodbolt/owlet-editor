@@ -10,6 +10,7 @@ import "monaco-editor/editor/contrib/codeAction/browser/codeActionContributions"
 
 import {Emulator} from "./emulator";
 import {BasicDebugger} from "./basic-debugger";
+import {PrinterTab} from "./printer-tab";
 import {SaveMemory} from "./save-memory";
 import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
@@ -210,6 +211,7 @@ export class OwletEditor {
 
         this.emulator = new Emulator($("#emulator"));
         this.saveMemory = new SaveMemory(this.emulator);
+        this.printerTab = new PrinterTab(this.emulator);
         for (const modal of document.querySelectorAll("dialog.modal")) wrapTab(modal);
         this.emulator.onRunningChange = running => this.showRunning(running);
         this.basicDebugger = new BasicDebugger(this.editor, this.emulator, () => this.dialect);
@@ -553,11 +555,17 @@ export class OwletEditor {
             this.emulator.start();
         }
 
-        for (const element of ["screen", "about", "examples", "reference"]) {
+        for (const element of ["screen", "about", "examples", "reference", "printer"]) {
             $(`#${element}`).toggle(element === selected);
             $(`#${element}-button`).toggleClass("selected", element === selected);
         }
         this.basicDebugger.setScreenShown(selected === "screen");
+        this.printerTab.setShown(selected === "printer");
+    }
+
+    /** Shows `view`, or goes back to the screen if it is already shown. */
+    toggleView(view) {
+        this.selectView($(`#${view}-button`).hasClass("selected") ? "screen" : view);
     }
 
     share() {
@@ -711,10 +719,10 @@ export class OwletEditor {
             emulator: () => this.selectView("screen"),
             examples: () => this.selectView("examples"),
             about: () => this.selectView("about"),
-            reference: () =>
-                this.selectView(
-                    $("#reference-button").hasClass("selected") ? "screen" : "reference",
-                ),
+            reference: () => this.toggleView("reference"),
+            printer: () => this.toggleView("printer"),
+            copyPrinter: () => this.printerTab.copy(),
+            clearPrinter: () => this.emulator.clearPrinter(),
 
             virtualbeeb: () => {
                 const gxr = this.emulator.hasGxr ? "&rom=gxr.rom" : "";

@@ -21,6 +21,7 @@
         <button data-action="examples" id="examples-button" title="Load examples">Examples</button>
         <button data-action="about" id="about-button" title="About OwletEditor">About</button>
         <button data-action="reference" id="reference-button" title="Reference for the VDU, ASCII, MODE 7 and PLOT codes">Docs</button>
+        <button data-action="printer" id="printer-button" title="What the program has sent to the printer">Printer</button>
     </div>
     <div class="code-editor" id="editor"></div>
     <div class="emulator" id="emulator">
@@ -43,6 +44,15 @@
 
         </div>
         <div id="reference"></div>
+        <div id="printer">
+            <div class="printer-bar">
+                <button data-action="copyPrinter" disabled><i class="fa-solid fa-copy"></i>Copy</button>
+                <button data-action="clearPrinter" disabled><i class="fa-solid fa-trash-can"></i>Clear</button>
+                <span id="printer-status" role="status"></span>
+            </div>
+            <p id="printer-empty">Nothing has been printed. <code>VDU 2</code> sends what the program prints here as well as to the screen, and <code>VDU 3</code> stops it.</p>
+            <pre id="printer-paper" role="region" aria-label="Printer output" tabindex="0" hidden></pre>
+        </div>
         <div id="debugger" hidden>
             <div class="debug-options">
                 <label title="Mark the graphics cursor, the previous graphics point, the graphics origin and window, and the text cursor and window on the screen, and list their values"><input type="checkbox" id="show-vdu"> Show VDU positions</label>
