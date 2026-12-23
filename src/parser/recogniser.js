@@ -685,6 +685,15 @@ export class Recogniser {
         );
     }
 
+    // Reads an expression that `want.by` takes.
+    takes({by, type}) {
+        this.value(
+            type,
+            () => this.expression(),
+            given => `${by} needs ${type}, but is given ${given}`,
+        );
+    }
+
     // Reads the value an assignment gives, and marks the "=" if BASIC would stop at it with "Type mismatch" when it ran:
     // it is stricter than the ROM, which does not see it until the assignment runs. A value of unknown type, or one that
     // is already marked, is not marked again.
@@ -1401,10 +1410,12 @@ export class Recogniser {
         else this.assigned(Num, () => this.peek().kw?.keyword === "TO");
         if (!this.isKeyword("TO")) this.failBeforeKeyword("No TO");
         this.next();
-        this.expression();
+        // A string loop variable has already stopped BASIC, so its bounds are not checked.
+        const bound = by => (string ? this.expression() : this.takes(needs(by)));
+        bound("TO");
         if (this.isKeyword("STEP")) {
             this.next();
-            this.expression();
+            bound("STEP");
         }
     }
 
