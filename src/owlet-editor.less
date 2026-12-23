@@ -207,13 +207,29 @@ canvas.screen-overlay {
     grid-area: 1 / 1;
   }
 
-  .play-icon,
-  &.play .pause-icon {
+  .play-icon {
     visibility: hidden;
   }
+}
 
-  &.play .play-icon {
+#screen-button[data-state="running"] {
+  background-color: var(--color-highlight);
+
+  .play-icon {
     visibility: visible;
+  }
+
+  .pause-icon {
+    visibility: hidden;
+  }
+}
+
+// Which of these is shown in place of the screen.
+#examples-button,
+#reference-button,
+#about-button {
+  &.selected {
+    background-color: var(--color-highlight);
   }
 }
 

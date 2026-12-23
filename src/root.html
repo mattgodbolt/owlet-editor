@@ -15,12 +15,12 @@
         <button data-action="virtualbeeb" aria-label="Open in the 3D virtual BBC Micro" title="Open in the 3D virtual BBC Micro"><i class="fa-solid fa-vr-cardboard"></i><span class="label">3D</span></button>
     </div>
     <div class="toolbar" id="emu_toolbar">
-        <button data-action="emulator" id="screen-button" aria-label="Pause the emulator" title="View emulator (ctrl-enter)">
+        <button data-action="emulator" id="screen-button" data-state="paused" aria-label="Resume the emulator" title="Emulator paused: click to resume it">
             <span data-action="emulator" id="play-pause"><span class="pause-icon">&#10074;&#10074;</span><i class="fa-solid fa-play play-icon"></i></span>
         </button>
         <button data-action="examples" id="examples-button" title="Load examples">Examples</button>
-        <button data-action="about" id="about-button" title="About OwletEditor">About</button>
         <button data-action="reference" id="reference-button" title="Reference for the VDU, ASCII, MODE 7 and PLOT codes">Docs</button>
+        <button data-action="about" id="about-button" title="About OwletEditor">About</button>
     </div>
     <div class="code-editor" id="editor"></div>
     <div class="emulator" id="emulator">

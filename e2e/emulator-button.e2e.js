@@ -13,18 +13,39 @@ test.describe("the emulator button", () => {
                 name: running ? "Pause the emulator" : "Resume the emulator",
             });
         await expect(button(true)).toBeVisible();
-        await expect(page.locator("#play-pause")).not.toHaveClass(/play/);
+        const showsRunning = async running => {
+            await expect(page.locator("#screen-button .play-icon")).toBeVisible({visible: running});
+            await expect(page.locator("#screen-button .pause-icon")).toBeVisible({
+                visible: !running,
+            });
+        };
+        await showsRunning(true);
 
         await page.locator("#rocket").dispatchEvent("click");
 
         await expect(button(false)).toBeVisible();
-        await expect(page.locator("#play-pause")).toHaveClass(/play/);
+        await showsRunning(false);
 
         await button(false).click();
 
         await expect(button(true)).toBeVisible();
-        await expect(page.locator("#play-pause")).not.toHaveClass(/play/);
+        await showsRunning(true);
     });
+});
+
+test("the button of what is shown in place of the screen is marked as the current one", async ({
+    page,
+    baseURL,
+}) => {
+    await openRunning(page, baseURL, 'PRINT "HELLO"');
+    const current = page.locator("#emu_toolbar [aria-current]");
+    await expect(current).toHaveId("screen-button");
+    for (const name of ["Examples", "Docs", "About"]) {
+        const button = page.locator("#emu_toolbar").getByRole("button", {name, exact: true});
+        await button.click();
+        await expect(current).toHaveText(name);
+        await expect(button).toHaveClass(/selected/);
+    }
 });
 
 const Viewports = {desktop: {width: 1400, height: 900}, phone: {width: 390, height: 844}};
@@ -48,7 +69,7 @@ for (const [name, viewport] of Object.entries(Viewports)) {
 
             const running = await emulator();
             await page.locator("#rocket").dispatchEvent("click");
-            await expect(page.locator("#play-pause")).toHaveClass(/play/);
+            await expect(page.locator("#screen-button")).toHaveAttribute("data-state", "paused");
             expect(await emulator()).toEqual(running);
 
             // "Click for sound" only comes from a link that asked for sound, so it is not allowed for: the button is
