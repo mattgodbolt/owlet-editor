@@ -453,8 +453,21 @@ canvas.screen-overlay {
   }
 
   .debug-routines {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 2ch;
     margin-top: 4px;
     color: #999;
+  }
+
+  .debug-definition {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #6ab0f3;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 }
 

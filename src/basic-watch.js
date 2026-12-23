@@ -118,6 +118,20 @@ const spelt = (bytes, keywords) =>
         .join("");
 
 /**
+ * The procedures and functions called so far, as {name, line}, the line being the one with its DEF, as {number, bytes,
+ * offset: null}, or null.
+ */
+function routinesDefined(peek, page, definitions) {
+    return definitions.map(({name, address}) => {
+        const line = lineHolding(peek, page, address);
+        return {
+            name,
+            line: line && {number: line.number, bytes: lineBytes(peek, line), offset: null},
+        };
+    });
+}
+
+/**
  * Whether BASIC's text pointer, in page `high`, is in the program, rather than in a command typed at the prompt or in
  * BASIC's own error handler.
  */
@@ -571,7 +585,7 @@ export class BasicWatch {
      * ({number, bytes, offset}, the offset being into the line's bytes after its header) or null when it is not in the
      * program (at the prompt), what the program in that line is waiting for (see waitFor) or null, the error it is
      * at the prompt after (see errorAtPrompt) or null, the errors ON ERROR handlers have taken in this run (see
-     * handledErrors), and its variables.
+     * handledErrors), its variables, and its routines (see routinesDefined).
      */
     read(machine) {
         this.track(machine);
@@ -582,6 +596,7 @@ export class BasicWatch {
         const reading = this.settled(machine, sampled);
         const line = lineHolding(peek, page, reading);
         const stalled = this.stalledSinceLastRead(machine);
+        const {variables, definitions} = readVariables(peek);
         return {
             basic,
             title,
@@ -595,7 +610,8 @@ export class BasicWatch {
             error: line ? null : this.errorAtPrompt(peek, page, keywords),
             handled: this.handledErrors(keywords),
             residents: writtenResidentIntegers(readResidentIntegers(peek), this.written),
-            ...readVariables(peek),
+            variables,
+            routines: routinesDefined(peek, page, definitions),
         };
     }
 
