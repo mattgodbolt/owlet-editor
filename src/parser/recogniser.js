@@ -5,6 +5,7 @@ import {Assembler, mnemonicsFor} from "./assembler.js";
 import {isFnProc, isStatementKeyword, pseudoVariables} from "../tokens.js";
 import {BasicIIDialect, canStartStatement} from "./dialect.js";
 import {Lexer, lexLine} from "./lexer.js";
+import {isMismatch} from "./mismatch.js";
 import {BasicVFixCode, basicVFix, basicVOperator} from "./basic-v.js";
 
 // Recursion deeper than this is an error: the 6502's stack gives out long before it.
@@ -112,6 +113,16 @@ export const Str = "a string";
 const Num = "a number";
 const StringArgument = names("ASC EVAL LEN VAL OPENIN OPENOUT OPENUP");
 const UnknownResult = names("EVAL FN");
+// What the arguments of a bracket function take, and the statements that take strings; the others take numbers.
+const BracketArguments = {
+    "INSTR(": [Str, Str, Num],
+    "LEFT$(": [Str, Num],
+    "MID$(": [Str, Num, Num],
+    "RIGHT$(": [Str, Num],
+    "STRING$(": [Num, Str],
+    "POINT(": [Num, Num],
+};
+const StringStatements = names("CHAIN OSCLI");
 // What takes a value, to say what it needs if it is given the other.
 const needs = (by, type = Num) => ({by, type});
 const Indirection = {"?": needs("?"), "!": needs("!"), $: needs("$")};
@@ -475,8 +486,8 @@ export class Recogniser {
 
     // Whether the text, a probe of the line with something added, has no error from the statement at `statementStart`
     // up to the next colon or ELSE after `from`, other than one where the line ends too soon unless `complete` is set,
-    // and other than one that is only stricter than the ROM if `allowStricter` is.
-    valid(candidate, statementStart, from, complete = false, allowStricter = false) {
+    // and other than one that is only stricter than the ROM and that `allow` accepts.
+    valid(candidate, statementStart, from, complete = false, allow = () => false) {
         const probe = new Recogniser(candidate, this.startsInAssembler, this.dialect, true);
         probe.line();
         const stop =
@@ -486,7 +497,7 @@ export class Recogniser {
                     (token.kind === "punct" ? token.text === ":" : token.kw?.keyword === "ELSE"),
             )?.start ?? candidate.length;
         const inRange = start => start >= statementStart.start && start < stop;
-        const stricter = probe.problems.filter(p => allowStricter && p.stricter);
+        const stricter = probe.problems.filter(p => p.stricter && allow(p));
         const onlyStricter = token =>
             stricter.some(p => p.token.start <= token.start && token.end <= p.end);
         return (
@@ -509,7 +520,13 @@ export class Recogniser {
         return Fillers.some(filler => {
             const space = /[\w`$%]$/.test(head) && /^[\w`]/.test(filler) ? " " : "";
             const candidate = head + space + filler + tail;
-            return this.valid(candidate, statementStart, candidate.length - tail.length);
+            return this.valid(
+                candidate,
+                statementStart,
+                candidate.length - tail.length,
+                false,
+                isMismatch,
+            );
         });
     }
 
@@ -602,7 +619,7 @@ export class Recogniser {
         this.next();
         // The lexer has made these the statement forms of the pseudo-variables; EXT can only be BASIC IV's EXT#.
         if (pseudoVariables.has(keyword) || keyword === "EXT") return this.pseudoVariable(keyword);
-        if (keyword in ExpressionCount) return this.expressions(ExpressionCount[keyword], token);
+        if (keyword in ExpressionCount) return this.arguments(ExpressionCount[keyword], token);
         if (this[keyword]) return this[keyword]();
         while (!this.atEnd()) this.next();
     }
@@ -663,11 +680,11 @@ export class Recogniser {
 
     // Reads a value that BASIC would stop at with "Type mismatch" when it ran if it were not of `target`'s type, and
     // marks its first token if it is the other. A `target` of undefined takes either.
-    value(target, read, message) {
+    value(target, read, message, condition = false) {
         const after = this.last;
         const first = this.peek();
         const marked = this.problems.length;
-        if (first.kind === "end") this.expecting(target);
+        if (first.kind === "end" && !condition) this.expecting(target);
         read();
         if (this.problems.length === marked && this.misfit(after, target))
             this.mismatch(first, message(this.type));
@@ -685,13 +702,19 @@ export class Recogniser {
         );
     }
 
-    // Reads an expression that `want.by` takes.
-    takes({by, type}) {
+    // Reads an expression that `want.by` takes. A `condition` may start with a string that is then compared, so it
+    // does not limit what completions offer.
+    takes({by, type}, condition = false) {
         this.value(
             type,
             () => this.expression(),
             given => `${by} needs ${type}, but is given ${given}`,
+            condition,
         );
+    }
+
+    assemblerValue(mnemonic) {
+        this.takes(needs(mnemonic, mnemonic.toUpperCase() === "EQUS" ? Str : Num));
     }
 
     // Reads the value an assignment gives, and marks the "=" if BASIC would stop at it with "Type mismatch" when it ran:
@@ -764,15 +787,14 @@ export class Recogniser {
         return true;
     }
 
-    expressions(count, statementToken) {
+    // The arguments of one of the statements in ExpressionCount.
+    arguments(count, statementToken) {
+        const {keyword} = statementToken.kw;
+        const want = needs(keyword, StringStatements.has(keyword) ? Str : Num);
         const first = this.peek();
         for (let n = 0; n < count; n++) {
             if (n > 0) {
-                if (
-                    statementToken.kw.keyword === "GCOL" &&
-                    count === 2 &&
-                    this.endsStatement(this.peek())
-                )
+                if (keyword === "GCOL" && count === 2 && this.endsStatement(this.peek()))
                     this.fail(
                         "Missing ,",
                         undefined,
@@ -782,7 +804,7 @@ export class Recogniser {
                     );
                 this.expectPunct(",");
             }
-            this.expression();
+            this.takes(want, keyword === "UNTIL");
         }
     }
 
@@ -798,9 +820,16 @@ export class Recogniser {
     }
 
     // The arguments of a bracket, then its ")"; an unclosed bracket is shown at its "(".
-    bracket(opener, fewest = 1, most = Infinity) {
-        let count = 1;
-        this.expression();
+    // `by` takes arguments of `types`: one for each, or one for all of them.
+    bracket(opener, fewest = 1, most = Infinity, by = null, types = undefined) {
+        let count = 0;
+        const argument = () => {
+            const type = Array.isArray(types) ? types[count] : types;
+            if (type) this.takes(needs(by, type));
+            else this.expression();
+            count++;
+        };
+        argument();
         while (this.isPunct(",")) {
             // BASIC stops at the comma before an argument too many, whatever follows it.
             if (count === most)
@@ -811,8 +840,7 @@ export class Recogniser {
                     this.closedLater() ? TooMany : undefined,
                 );
             this.next();
-            this.expression();
-            count++;
+            argument();
         }
         if (count < fewest) this.fail("Missing ,");
         this.close(
@@ -844,7 +872,11 @@ export class Recogniser {
     name(message = "Syntax error") {
         if (!this.is("name")) this.fail(message);
         this.next();
-        if (this.isPunct("(") && this.adjacent()) this.bracket(this.next());
+        if (this.isPunct("(") && this.adjacent()) this.subscripts();
+    }
+
+    subscripts() {
+        this.bracket(this.next(), 1, Infinity, "An array index", Num);
     }
 
     // Something that can be assigned to: X, X(1), $X, ?X, X?1, ?X!1, X?Y?Z (but X?1?2=3 is a Mistake). Returns whether
@@ -888,7 +920,9 @@ export class Recogniser {
     // BASIC raises "Type mismatch" when it runs a line (not when it reads it) that gives a string to something that
     // wants a number, or the other way round, so these are stricter than the ROM.
     mismatch(token, message) {
-        if (!token.invalid) this.stricter(token, `Type mismatch: ${message}`);
+        if (token.invalid) return;
+        this.stricter(token, `Type mismatch: ${message}`);
+        this.problems.at(-1).mismatch = true;
     }
 
     // Reads the right side of an operator that takes numbers, and returns whether either side is a string. A string on
@@ -1064,12 +1098,12 @@ export class Recogniser {
         }
         if (keyword in BracketFunction) {
             this.typed(token, result, want);
-            this.bracket(token, ...BracketFunction[keyword]);
+            this.bracket(token, ...BracketFunction[keyword], keyword, BracketArguments[keyword]);
             return void (this.type = result);
         }
         if (keyword === "RND") {
             this.typed(token, Num, want);
-            if (this.isPunct("(") && this.adjacent()) this.bracket(this.next(), 1, 1);
+            if (this.isPunct("(") && this.adjacent()) this.bracket(this.next(), 1, 1, keyword, Num);
             return void (this.type = Num);
         }
         if (keyword === "STR$") {
@@ -1155,7 +1189,7 @@ export class Recogniser {
 
     // TAB( and SPC, which only PRINT and INPUT take.
     printItem() {
-        if (this.isKeyword("TAB(")) return (this.bracket(this.next(), 1, 2), true);
+        if (this.isKeyword("TAB(")) return (this.bracket(this.next(), 1, 2, "TAB(", Num), true);
         if (this.isKeyword("SPC")) return (this.next(), this.operand(SpcNeeds), true);
         return false;
     }
@@ -1169,7 +1203,7 @@ export class Recogniser {
     PRINT() {
         if (this.isPunct("#")) {
             this.next();
-            this.expressions(1);
+            this.takes(needs("PRINT#"));
             while (this.isPunct(",")) {
                 this.next();
                 this.expression();
@@ -1187,7 +1221,7 @@ export class Recogniser {
     INPUT() {
         if (this.isPunct("#")) {
             this.next();
-            this.expression();
+            this.takes(needs("INPUT#"));
             while (this.isPunct(",")) {
                 this.next();
                 this.variable();
@@ -1209,16 +1243,18 @@ export class Recogniser {
     // also ends an item with a |, which sends nine zeros.
     VDU() {
         while (!this.atEnd()) {
-            this.expression();
+            this.takes(needs("VDU"));
             if (this.basicIV) this.separator(",", ";", "|");
             else this.separator(",", ";");
         }
+        if (this.is("end")) this.expecting(Num);
     }
 
     // A line number, or an expression that gives one; GOSUB is the same.
     GOTO() {
+        const by = this.last.kw?.keyword ?? "ON";
         if (this.is("linenum")) this.next();
-        else this.expression();
+        else this.takes(needs(by));
     }
 
     RESTORE() {
@@ -1240,7 +1276,7 @@ export class Recogniser {
             }
             return this.statement();
         }
-        this.expression();
+        this.takes(needs("ON"));
         if (!this.isKeyword(...this.dialect.onBranches)) this.failBeforeKeyword("ON syntax");
         const branch = this.next();
         const procedures = branch.kw.keyword === "PROC";
@@ -1371,7 +1407,9 @@ export class Recogniser {
             return OnTargets.procedure;
         }
         const target = this.is("linenum") ? OnTargets.lineNumber : OnTargets.expression;
-        this.GOTO();
+        // Not type checked: BASIC II splits this string at its comma, so it is no one target.
+        if (this.is("string") && this.peek().text.includes(",")) this.expression();
+        else this.GOTO();
         return target;
     }
 
@@ -1395,7 +1433,7 @@ export class Recogniser {
 
     IF() {
         this.waitingForElse = true;
-        this.expression();
+        this.takes(needs("IF"), true);
         if (this.isKeyword("THEN")) {
             this.next();
             if (this.is("linenum")) return void this.next();
@@ -1442,7 +1480,11 @@ export class Recogniser {
     }
 
     NEXT() {
-        while (this.is("name") || this.isPunct(",")) this.next();
+        while (this.is("name") || this.isPunct(",")) {
+            // A string variable cannot count a loop.
+            if (this.peek().text.endsWith("$")) this.fail("Syntax error");
+            this.next();
+        }
     }
 
     REPEAT() {
@@ -1454,8 +1496,8 @@ export class Recogniser {
             if (this.isPunct(",")) this.next();
             if (!this.is("name")) this.fail(null);
             this.next();
-            if (this.isPunct("(") && this.adjacent()) this.bracket(this.next());
-            else this.expression();
+            if (this.isPunct("(") && this.adjacent()) this.subscripts();
+            else this.takes(needs("DIM"));
         } while (this.isPunct(","));
     }
 
@@ -1508,7 +1550,7 @@ export class Recogniser {
     }
 
     CALL() {
-        this.expression();
+        this.takes(needs("CALL"));
         while (this.isPunct(",")) {
             this.next();
             this.variable("No such variable");
@@ -1521,14 +1563,14 @@ export class Recogniser {
 
     CLOSE() {
         this.expectPunct("#");
-        this.expression();
+        this.takes(needs("CLOSE#"));
     }
 
     BPUT() {
         this.expectPunct("#");
-        this.expression();
+        this.takes(needs("BPUT#"));
         this.expectPunct(",");
-        this.expression();
+        this.takes(needs("BPUT#"));
     }
 }
 

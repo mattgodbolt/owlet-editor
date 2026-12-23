@@ -15,6 +15,7 @@
 // - BASIC drops what comes before an AND, EOR or OR token that is the second or third character of a mnemonic, so
 //   that is marked.
 
+import {isMismatch} from "./mismatch.js";
 import {keywords, tokenChar} from "../tokens.js";
 import {matchKeyword} from "./lexer.js";
 
@@ -230,7 +231,7 @@ export class Assembler {
         const end = junk[comment < 0 ? junk.length - 1 : comment - 1].end;
         const asLda =
             text.slice(0, first.start) + "LDA" + text.slice(first.start + mnemonic.length, end);
-        if (!r.valid(asLda, first, operand.start, true)) return null;
+        if (!r.valid(asLda, first, operand.start, true, isMismatch)) return null;
         const written = text.slice(operand.start, end);
         return `${this.rules.accumulatorRule}, and ignores the rest: this is ${mnemonic} A, not ${mnemonic} ${written}; if an address was meant, rename the variable to start with another letter`;
     }
@@ -251,7 +252,7 @@ export class Assembler {
         const spaced = `${text.slice(0, operand.start)} ${text.slice(operand.start, operandEnd)}`;
         const written = text.slice(first.start, operand.start);
         const read = spelling === "TO" && text[keyword.end] === "P" ? "TOP" : spelling;
-        if (!r.valid(spaced, first, operand.start, false, true))
+        if (!r.valid(spaced, first, operand.start, false, () => true))
             return void r.stricter(
                 operand,
                 `BASIC won't read ${read} as a keyword straight after ${written}, so ${operand.text} is a variable name that no program can define`,
@@ -275,7 +276,7 @@ export class Assembler {
             matchKeyword(text, operand.start, this.recogniser.dialect);
         if (!keyword || this.rules.implied.has(mnemonic) || r.probing) return null;
         const spaced = `${text.slice(0, operand.start)} ${text.slice(operand.start)}`;
-        if (!r.valid(spaced, first, operand.start)) return null;
+        if (!r.valid(spaced, first, operand.start, false, isMismatch)) return null;
         const written = text.slice(first.start, operand.start);
         const spelling = text.slice(operand.start, keyword.end);
         return `BASIC won't read ${spelling} as a keyword here without a space after ${written}, so the rest of the instruction is ignored`;
@@ -428,22 +429,22 @@ export class Assembler {
     operand(mnemonic) {
         const r = this.recogniser;
         const rules = this.rules;
+        const value = () => r.assemblerValue(mnemonic);
         if (rules.implied.has(mnemonic)) return;
         if (this.takesAccumulator(mnemonic, r.peek())) {
             r.lexer.split(r.peek(), 1);
             return void (r.next().type = "keyword");
         }
         if (mnemonic === "JMP" && r.isPunct("(")) return this.indirectJump();
-        if (!rules.addressed.has(mnemonic) && !rules.accumulator.has(mnemonic))
-            return r.expression();
+        if (!rules.addressed.has(mnemonic) && !rules.accumulator.has(mnemonic)) return value();
         if (r.isPunct("#")) {
             if (rules.noImmediate.has(mnemonic)) r.fail("No such variable");
             r.next().type = "symbol";
-            return r.expression();
+            return value();
         }
         if (rules.indirect.has(mnemonic) && r.isPunct("(")) {
             const opener = r.next();
-            r.expression();
+            value();
             if (r.isPunct(",")) return this.indexedIndirect(mnemonic);
             this.closeIndirect(opener);
             // BASIC IV takes (&70) as an address in the zero page, and ignores what follows it.
@@ -457,7 +458,7 @@ export class Assembler {
                 );
             return this.index(mnemonic, AfterBrackets, "Y");
         }
-        r.expression();
+        value();
         const registers = rules.indexRegisters[mnemonic] || ["X", "Y"];
         if (registers.length && r.isPunct(",")) this.index(mnemonic, "", ...registers);
     }
@@ -467,7 +468,7 @@ export class Assembler {
     indirectJump() {
         const r = this.recogniser;
         const opener = r.next();
-        r.expression();
+        r.assemblerValue("JMP");
         if (r.isPunct(",")) {
             if (this.rules.basicIV) return this.indexedIndirect("JMP");
             r.fail("Index", r.peek(), false, "BASIC II has JMP (address) but not JMP (address,X)");

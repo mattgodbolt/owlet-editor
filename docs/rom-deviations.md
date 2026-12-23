@@ -218,12 +218,16 @@ BASIC does, and shows as an error.
   the wrong type, so a word being typed is red whatever follows it, and completions do not offer `STR$` or `STRING$(`
   after `X=ABS S`, or `INT` and `INKEY` after `X=ASC I`. The functions `ASC`, `EVAL`, `LEN`, `VAL`, `OPENIN`, `OPENOUT`
   and `OPENUP` take a string; the other functions, `STR$`, `CHR$`, `SPC`, the channel of `BGET#`, `EOF#`, `EXT#` and
-  `PTR#`, the operand of `?`, `!` and `$` (and the right of a binary `?` or `!`) and a unary `-` take a number. A value
+  `PTR#`, the operand of `?`, `!` and `$` (and the right of a binary `?` or `!`) and a unary `-` take a number. So are the
+  arguments of statements and of functions that take several (Olly Betts on #473): `CHAIN` and `OSCLI` take a string;
+  every other statement's expressions, a `FOR`'s limit and step, an `IF` or `UNTIL` condition, an array subscript, the
+  channel of `PRINT#`, `INPUT#`, `BPUT#` and `CLOSE#`, `CALL`'s address and an assembler operand (but not `EQUS`'s)
+  take a number; and `LEFT$(`, `MID$(`, `INSTR(`, `RIGHT$(`, `STRING$(`, `POINT(`, `TAB(` and `RND(` take what the ROM
+  does. A value
   is a string if it is a string constant, a name or function ending in `$`, `$X`, `TIME$` (BASIC IV, where `TIME` and
   the `$` after it are one word) or a bracket round one; a number if it is a number, any other name or function
   (`TIME` included), what `?` and `!` give, or an operator's result. Anything else, such as the result of a `FN` or of
-  `EVAL` on its own, is not known and is never marked; nor are the arguments of a `FN`, `LEFT$(`, `MID$(`, `INSTR(`,
-  `STRING$(` and `TAB(`, or a condition that is itself the wrong type (`IF "A" THEN`). A unary `+` passes
+  `EVAL` on its own, is not known and is never marked; nor are the arguments of a `FN` or a `PROC`. A unary `+` passes
   a string through (`P.+A$` runs), so it is not marked. A `+` of a known type and an unknown one has the known type,
   as the line is a Type mismatch if the unknown turns out to be the other (`IFA$=1+FNn P."X"` and `IFA%="x"+FNs P."X"`
   are red at the `1` and the `"x"`, and `X=1+FNn` is not), while a `+` of a string and a number has no type. Operators bind in BASIC's order, tightest first: `^`, then `* / MOD DIV`, then `+ -`, then comparisons, then `AND`, then `OR` and `EOR`. So `"x"+FNs*2` is red at the `FN`, the right side of the `+`, `IF 2*"x"^2` is red at the `"x"`, and `IF X OR "Y" AND Z` is red at the `"Y"`. A `^` or product that was itself marked has no type, so the operator round it is not marked as well. The oracle cannot test
@@ -232,7 +236,9 @@ BASIC does, and shows as an error.
   and `X=1+FNf`) and in `type-follow-ups`: what BASIC runs without complaint (`PRINT"X"D`, `X$="A"+"B"`, `X=ASC GET$`,
   `P.A$?1`, `P.+A$`, `P.SPC1`), which must stay unmarked. Suggested by Olly Betts on #323, #331 and #334. Because
   completions drop a word that makes the statement red, `PRINT"X"D` no longer offers `DIV`, `AND`, `OR`, `EOR` or
-  `MOD`. While a line is typed, `LEN(B` is red until the `$` is typed.
+  `MOD`. While a line is typed, a name given where a
+  string is wanted (`LEN(B`) waits for its `$` while the cursor is there. Completions right after an `IF` or `UNTIL` are
+  not filtered, as the condition may start with a string that is then compared (`IF LEFT$(A$,1)="x"`).
   - **Assignments** (`A=B$`, `A$=1`, `D(1)=B$`, `!80=A$`, `$M=1`, `TIME=B$`, `PTR#0=B$`, `FORI="x"TO2`, and on BASIC IV
     `TIME$=1` and `EXT#0=A$`) are red at the `=` when the value is a string for a number or a
     number for a string, on both machines, and `LET` may start the others. Both ROMs give `Syntax error` for `LET` before `TIME`, `HIMEM`, `LOMEM`, `PAGE`, `PTR#`, `EXT#` and `TIME$`, which is already red, so there is no mismatch to mark there. A `FOR` on a string variable (`FORA$=1TO10`, `FOR$@%=1TO10`, `FORA$(1)=1TO10`) is red at its `=` as a number given to a string: BASIC stops with `FOR variable` whatever the start value is, so that mark is made whatever follows, unless the start value is itself marked. A string for the limit or step of a `FOR` is red where it starts (`FORI=1TOB$`). A value of unknown type (`A=FNs`, `A$=EVAL"B$"`; BASIC II and IV give a

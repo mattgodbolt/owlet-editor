@@ -314,6 +314,17 @@ describe("Completions", () => {
             assert.deepStrictEqual(offered(text), ["SGN", "SIN", "SQR"], text);
     });
 
+    // A command or a function says what its argument takes (#473); a condition may start with a string.
+    it("should offer only words of the type a command or an argument takes", () => {
+        const numbers = ["LEN", "LN", "LOG", "LOMEM"];
+        for (const text of ["MODE L‸", "MOVE 1,L‸", "GOTO L‸", "VDU L‸", "PRINT MID$(A$,L‸"])
+            assert.deepStrictEqual(offered(text), numbers, text);
+        for (const text of ["CHAIN L‸", "PRINT LEFT$(L‸"])
+            assert.deepStrictEqual(offered(text), ["LEFT$("], text);
+        for (const text of ["IF L‸", "REPEAT UNTIL L‸"])
+            expect(offered(text), text).toContain("LEFT$(");
+    });
+
     // What BASIC reads next is what the recogniser looks for where the text stops (#238, #260).
     it("should offer a word only where the recogniser looks for it", () => {
         const cases = [
