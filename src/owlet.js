@@ -540,19 +540,26 @@ export class OwletEditor {
         $play.toggleClass("play", !running);
         $("#screen-button").attr(
             "aria-label",
-            running ? "Pause the emulator" : "Resume the emulator",
+            !running
+                ? "Resume the emulator"
+                : this.view === "screen"
+                  ? "Pause the emulator"
+                  : "Show the emulator",
         );
     }
 
+    /**
+     * Shows `selected` in the emulator's pane, pausing the emulator unless that is its screen (which pauses only when chosen
+     * again) or the Printer tab, which leaves it as it was so that a program can be watched printing.
+     */
     selectView(selected) {
-        const $screenButton = $("#screen-button");
-        if (
-            selected !== "screen" ||
-            (selected === "screen" && this.emulator.running && $screenButton.hasClass("selected"))
-        ) {
+        const again = selected === this.view;
+        this.view = selected;
+        if (selected === "screen") {
+            if (again && this.emulator.running) this.emulator.pause();
+            else this.emulator.start();
+        } else if (selected !== "printer") {
             this.emulator.pause();
-        } else {
-            this.emulator.start();
         }
 
         for (const element of ["screen", "about", "examples", "reference", "printer"]) {
@@ -561,11 +568,12 @@ export class OwletEditor {
         }
         this.basicDebugger.setScreenShown(selected === "screen");
         this.printerTab.setShown(selected === "printer");
+        this.showRunning(this.emulator.running);
     }
 
     /** Shows `view`, or goes back to the screen if it is already shown. */
     toggleView(view) {
-        this.selectView($(`#${view}-button`).hasClass("selected") ? "screen" : view);
+        this.selectView(this.view === view ? "screen" : view);
     }
 
     share() {

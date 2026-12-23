@@ -78,7 +78,7 @@ Every status, what each VDU mark means and how Debug works it all out is in [doc
 ### Printer: what the program prints
 
 The Printer button above the emulator shows what the program has sent to the printer, which `VDU 2` turns on and `VDU 3`
-turns off, and pauses the emulator while it does. The button pulses when there is output not yet looked at, and Run
+turns off. The program carries on while it is open, so output appears as it is printed. The button pulses when there is output not yet looked at, and Run
 starts afresh. Copy puts the text on the clipboard, so a program can write `DATA` lines for another. Line ends become
 new lines, and any other byte that isn't text is shown as the character the editor uses for it. The last 64K characters
 are kept.

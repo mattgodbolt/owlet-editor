@@ -12,7 +12,7 @@ for (const [name, state] of [
     ["Model B", {}],
     ["Master 128", {model: "Master"}],
 ])
-    test(`the Printer tab shows what a ${name} has printed, pausing it, and the button says when there is some`, async ({
+    test(`the Printer tab shows what a ${name} has printed, and the button says when there is some`, async ({
         page,
         baseURL,
     }) => {
@@ -25,15 +25,43 @@ for (const [name, state] of [
         await expect(paper(page)).toHaveText(Printed, {useInnerText: false});
         expect(await paper(page).textContent()).toBe(Printed);
         await expect(button(page)).toHaveAccessibleName("Printer");
-        expect(await running(page)).toBe(false);
 
         await button(page).click();
 
         await expect(page.locator("#screen")).toBeVisible();
         await expect(paper(page)).toBeHidden();
-        expect(await running(page)).toBe(true);
         await expect(button(page)).toHaveAccessibleName("Printer");
     });
+
+test("the program carries on while the Printer tab is open, and a paused one stays paused", async ({
+    page,
+    baseURL,
+}) => {
+    await openRunning(page, baseURL, "VDU2\nREPEAT:PRINT TIME:UNTIL FALSE");
+    await expect(button(page)).toHaveAccessibleName("Printer: new output");
+    const screen = page.locator("#screen-button");
+    await expect(screen).toHaveAccessibleName("Pause the emulator");
+
+    await button(page).click();
+
+    expect(await running(page)).toBe(true);
+    await expect(screen).toHaveAccessibleName("Show the emulator");
+    const lines = async () => (await paper(page).textContent()).split("\n").length;
+    const shown = await lines();
+    await expect.poll(lines).toBeGreaterThan(shown);
+
+    await screen.click();
+    await expect(page.locator("#screen")).toBeVisible();
+    expect(await running(page)).toBe(true);
+    await expect(screen).toHaveAccessibleName("Pause the emulator");
+
+    await screen.click();
+    expect(await running(page)).toBe(false);
+    await button(page).click();
+    await expect(paper(page)).toBeVisible();
+    expect(await running(page)).toBe(false);
+    await expect(screen).toHaveAccessibleName("Resume the emulator");
+});
 
 test("Copy and Clear do so, and there is nothing to copy or clear until something is printed", async ({
     page,
