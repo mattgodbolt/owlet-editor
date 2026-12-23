@@ -468,7 +468,8 @@ const Typed = [
     ["FOR I=1 TO 10 STEP 2", []],
     ["IF A=1 THEN PRINT 2", []],
     ["PRINT (1+2)", []],
-    ["A$=LEFT$(B$,3)", []],
+    // With no cursor to hold it back, a name given where a string is wanted is red until its $ is typed.
+    ["A$=LEFT$(B$,3)", ["A$=LEFT$(B"]],
     ["REPEAT UNTIL X=1", []],
     ["10 GOSUB 100", []],
     // A DEF with no FN or PROC, or with no name, runs, so it is red on purpose until they are typed (the editor holds
@@ -761,22 +762,19 @@ function keysTyped(typed, after = "") {
 }
 
 describe("A line typed in an editor that closes brackets", () => {
-    it.each([
-        ["PRINT (1+2)*3"],
-        ["A$=LEFT$(B$,2)"],
-        ['PRINT TAB(1,2);"x"'],
-        ["PROCbox(1,2)"],
-        ["DIM a(10)"],
-    ])("%s should be red on no key", typed => {
-        assert.deepStrictEqual(
-            keysTyped(typed).filter(text => invalid(text).length),
-            [],
-        );
-    });
+    it.each([["PRINT (1+2)*3"], ['PRINT TAB(1,2);"x"'], ["PROCbox(1,2)"], ["DIM a(10)"]])(
+        "%s should be red on no key",
+        typed => {
+            assert.deepStrictEqual(
+                keysTyped(typed).filter(text => invalid(text).length),
+                [],
+            );
+        },
+    );
     it("should be red only where the text so far is a Type mismatch", () => {
         assert.deepStrictEqual(
             keysTyped("PRINT LEFT$(A$,LEN(B$))").filter(text => invalid(text).length),
-            ["PRINT LEFT$(A$,LEN(B))"],
+            ["PRINT LEFT$(A)", "PRINT LEFT$(A$,LEN(B))"],
         );
     });
     it("should be unfinished at the ) with the last argument missing, and red with one too many", () => {
@@ -1494,6 +1492,58 @@ describe("Type mismatches", () => {
         ["FORI=1TOLEFT$(B$,1)", ["LEFT$("]],
         ['FORI=1TOB$="x"', []],
         ["FORI=1TOFNa STEPFNb", []],
+        // What commands and functions of several arguments take (#473).
+        ...[
+            "BPUT#A$,1",
+            "BPUT#1,A$",
+            "CALLA$",
+            "CHAINA%",
+            "OSCLI 1",
+            "CLOSE#A$",
+            "COLOURA$",
+            "DIMX(A$)",
+            "DIMY(1,A$)",
+            "DIMZ A$",
+            "PRINT X(A$)",
+            "DRAW1,A$",
+            "ENVELOPE1,1,1,1,1,1,1,1,1,1,1,1,1,A$",
+            "GCOL1,A$",
+            "GOSUBA$",
+            "GOTOA$",
+            "ONA$ GOTO10",
+            "ON1GOTOA$",
+            "RESTOREA$",
+            "TRACEA$",
+            "MODEA$",
+            "MOVEA$,1",
+            "PLOT1,1,A$",
+            "SOUND1,A$,1,1",
+            "REPEAT UNTIL A$",
+            "INPUT#A$,A%",
+            "PRINT#A$,1",
+            "VDUA$;",
+            "VDU1,A$",
+            "WIDTHA$",
+            "[OPTA$:]",
+            "[LDA A$:]",
+        ].map(text => [text, [text.match(/A\$|A%|1$/)[0]]]),
+        ['IF A$ THEN P."?"', ["A$"]],
+        ['IF A$="x" THEN END', []],
+        ['CHAIN "A":OSCLI A$', []],
+        ["[EQUS 1:]", ["1"]],
+        ['[EQUS "a":EQUB 1:]', []],
+        ["P.INSTR(1,A$)", ["1"]],
+        ["P.INSTR(A$,A$,A$)", ["A$"]],
+        ["P.LEFT$(1,1)", ["1"]],
+        ["P.MID$(A$,A$)", ["A$"]],
+        ["P.RIGHT$(A$,A$)", ["A$"]],
+        ["P.STRING$(1,1)", ["1"]],
+        ["P.STRING$(A$,A$)", ["A$"]],
+        ["P.POINT(1,A$)", ["A$"]],
+        ["P.RND(A$)", ["A$"]],
+        ['P.TAB(A$,1)"x"', ["A$"]],
+        ["P.INSTR(A$,B$,2)", []],
+        ["P.MID$(A$,2,1)+STRING$(2,A$)", []],
         ["X=?A+1", []],
         ["X=A?1+1", []],
         ["X$=$A", []],
@@ -1690,6 +1740,10 @@ describe("Type mismatches", () => {
         ["X$=A$+LE", 8, false, false],
         ['X=1 AND "a"', 11, false, true],
         ["X=1+A$", null, true, false],
+        ["A$=LEFT$(B)", 10, false, true],
+        ["PRINT MID$(A)", 12, false, true],
+        ["SOUND A", 7, false, false],
+        ["IF A$", 5, false, true],
     ])(
         "%s with the cursor at %s should be red: %s, noting the cursor: %s",
         (text, at, red, noted) => {
@@ -1798,4 +1852,8 @@ describe("GCOL with one argument", () => {
                 assert.notStrictEqual(problem.code, "zero-before-gcol-argument");
         },
     );
+});
+
+it("should stop at a string variable after NEXT", () => {
+    for (const text of ["NEXTA$", "NEXT I,A$"]) assert.deepStrictEqual(red(text), ["A$"], text);
 });

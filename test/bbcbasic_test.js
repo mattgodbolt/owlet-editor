@@ -906,7 +906,7 @@ describe("Tokenisation", () => {
             for (const [text, variables] of cases)
                 assert.deepStrictEqual(spans(text, "variable"), variables, text);
             // LEFT$. is LEFT$( abbreviated, which an operand can use.
-            assert.deepStrictEqual(spans("[LDA LEFT$.A$,1)", "invalid"), []);
+            assert.deepStrictEqual(spans("[EQUS LEFT$.A$,1)", "invalid"), []);
         });
     });
 });
