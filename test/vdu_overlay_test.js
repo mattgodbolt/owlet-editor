@@ -385,12 +385,17 @@ async function run(machine, lines) {
     await machine.runUntilPrompt();
     await machine.loadBasic(`${[...lines, "REPEAT UNTIL FALSE"].join("\n")}\n`);
     await machine.type("RUN");
+    let last;
+    const hook = machine.video.onFrame(({pixels, displayed}) => {
+        last = {pixels: new Uint32Array(pixels.slice().buffer), displayed};
+    });
     await machine.runFrames(FramesToSettle);
+    hook.remove();
+    return last;
 }
 
-/** The lit (not black) pixels of the last frame, as [x, y]. */
-function litPixels(machine) {
-    const pixels = new Uint32Array(machine._completeFb8.buffer);
+/** The lit (not black) pixels of `frame`, as [x, y]. */
+function litPixels({pixels}) {
     const lit = [];
     for (let y = 0; y < FramebufferHeight; y++)
         for (let x = 0; x < FramebufferWidth; x++)
@@ -410,12 +415,9 @@ function boundingBox(pixels) {
     return box;
 }
 
-const areaOf = video => video.displayedArea();
-
-/** What the overlay would mark, from the machine as it is. */
-function marked(machine) {
+/** What the overlay would mark, from the machine as it is and the last `frame` it painted. */
+function marked(machine, {displayed: area}) {
     const state = readVduState(machine.memory.peek);
-    const area = areaOf(machine._video);
     expect(crtcMatchesMode(state, area)).toBe(true);
     return {state, area, geometry: vduGeometry(state, area)};
 }
@@ -448,20 +450,20 @@ function graphicsPrograms(mode) {
 async function checkGraphicsMode(machine, mode) {
     const programs = graphicsPrograms(mode);
 
-    await run(machine, programs.window);
-    let {state, geometry} = marked(machine);
+    let frame = await run(machine, programs.window);
+    let {state, geometry} = marked(machine, frame);
     expect(state.graphicsWindow).not.toEqual(vdu(mode).graphicsWindow);
-    expect(boundingBox(litPixels(machine))).toEqual(geometry.graphicsWindow);
+    expect(boundingBox(litPixels(frame))).toEqual(geometry.graphicsWindow);
 
-    await run(machine, programs.points);
+    frame = await run(machine, programs.points);
     let area;
-    ({geometry, area} = marked(machine));
+    ({geometry, area} = marked(machine, frame));
     const pixelWidth = area.width / WholeScreens[mode === 129 ? 1 : mode].pixelsAcross;
     const pixelHeight = area.height / 256;
     const points = [geometry.origin, geometry.previous, geometry.graphicsCursor];
     // Each lit pixel belongs to the point whose centre is nearest, and the pixels of each make up the one pixel there.
     const groups = points.map(() => []);
-    for (const pixel of litPixels(machine)) {
+    for (const pixel of litPixels(frame)) {
         const distances = points.map(({x, y}) =>
             Math.hypot(pixel[0] + 0.5 - x, pixel[1] + 0.5 - y),
         );
@@ -472,13 +474,13 @@ async function checkGraphicsMode(machine, mode) {
     );
     expect(groups.flat().length).toBe(3 * pixelWidth * pixelHeight);
 
-    await run(machine, programs.textWindow);
-    ({geometry} = marked(machine));
-    expect(boundingBox(litPixels(machine))).toEqual(geometry.textWindow);
+    frame = await run(machine, programs.textWindow);
+    ({geometry} = marked(machine, frame));
+    expect(boundingBox(litPixels(frame))).toEqual(geometry.textWindow);
 
-    await run(machine, programs.textCursor);
-    ({geometry} = marked(machine));
-    expect(boundingBox(litPixels(machine))).toEqual(geometry.textCursor);
+    frame = await run(machine, programs.textCursor);
+    ({geometry} = marked(machine, frame));
+    expect(boundingBox(litPixels(frame))).toEqual(geometry.textCursor);
 }
 
 // A white background from the cell `column` to the one before `end` on each row, which teletext draws from the cell
@@ -489,15 +491,19 @@ const teletextCells = (rows, column, end) =>
 
 async function checkTeletextMode(machine) {
     const setup = ["MODE 7", NoCursor];
-    await run(machine, [...setup, "VDU 28,3,20,30,10", teletextCells("10 TO 20", 3, 31)]);
-    let {geometry, state} = marked(machine);
+    let frame = await run(machine, [
+        ...setup,
+        "VDU 28,3,20,30,10",
+        teletextCells("10 TO 20", 3, 31),
+    ]);
+    let {geometry, state} = marked(machine, frame);
     expect(state.textWindow).toEqual({left: 3, bottom: 20, right: 30, top: 10});
-    expect(boundingBox(litPixels(machine))).toEqual(geometry.textWindow);
+    expect(boundingBox(litPixels(frame))).toEqual(geometry.textWindow);
 
-    await run(machine, [...setup, "PRINT TAB(8,14);", teletextCells("14 TO 14", 8, 9)]);
-    ({geometry, state} = marked(machine));
+    frame = await run(machine, [...setup, "PRINT TAB(8,14);", teletextCells("14 TO 14", 8, 9)]);
+    ({geometry, state} = marked(machine, frame));
     expect(state.textCursor).toEqual({x: 8, y: 14});
-    expect(boundingBox(litPixels(machine))).toEqual(geometry.textCursor);
+    expect(boundingBox(litPixels(frame))).toEqual(geometry.textCursor);
     expect(geometry.origin).toBeNull();
 }
 
@@ -533,10 +539,10 @@ describe("the marks against the emulator's picture", () => {
         "are flagged when a program changes the characters across, and not when *TV moves the picture",
         async () => {
             const machine = await session("B-DFS1.2");
-            await run(machine, ["*TV 3", "MODE 1", "VDU 19,0,7;0;", NoCursor]);
-            const {area, geometry} = marked(machine);
+            let frame = await run(machine, ["*TV 3", "MODE 1", "VDU 19,0,7;0;", NoCursor]);
+            const {area, geometry} = marked(machine, frame);
             expect(area.y).not.toBe(Graphical.y);
-            expect(boundingBox(litPixels(machine))).toEqual({
+            expect(boundingBox(litPixels(frame))).toEqual({
                 left: area.x,
                 top: area.y,
                 right: area.x + area.width,
@@ -544,9 +550,9 @@ describe("the marks against the emulator's picture", () => {
             });
             expect(geometry.graphicsCursor.x).toBeGreaterThan(area.x);
 
-            await run(machine, ["MODE 1", "VDU 23,0,1,20;0;0;0;"]);
+            frame = await run(machine, ["MODE 1", "VDU 23,0,1,20;0;0;0;"]);
             const state = readVduState(machine.memory.peek);
-            expect(crtcMatchesMode(state, areaOf(machine._video))).toBe(false);
+            expect(crtcMatchesMode(state, frame.displayed)).toBe(false);
         },
         MachineTestTimeout,
     );

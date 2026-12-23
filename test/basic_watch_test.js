@@ -301,7 +301,7 @@ describe("BasicWatch running line", () => {
                     testMachine.memory.peek(LanguageRomNumber),
                 );
                 const after = romAddressAfter(
-                    testMachine.processor.romBank(bank),
+                    testMachine.memory.peekRange(0x8000, 0x4000, {bank}),
                     EndOfStatement,
                     EndOfStatementBaseStore.length,
                 );
@@ -335,7 +335,10 @@ describe("BasicWatch running line", () => {
                 const bank = testMachine.memory.bankPagedBy(
                     testMachine.memory.peek(LanguageRomNumber),
                 );
-                const returned = romAddressAfter(testMachine.processor.romBank(bank), CallReturn);
+                const returned = romAddressAfter(
+                    testMachine.memory.peekRange(0x8000, 0x4000, {bank}),
+                    CallReturn,
+                );
                 installBasic(
                     tokeniserFor(booted.tokenisers, testMachine.model).tokenise(
                         // Long enough for the typing of RUN to be over before the FN returns.

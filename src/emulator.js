@@ -22,6 +22,8 @@ let beebjitIncoming = false;
 
 // jsbeeb maps the keypad's Enter to the Master's keypad key, which a Model B lacks; Owlet has always made it Return.
 const KeypadEnterAsReturn = [{host: "NUMPADENTER", key: "RETURN"}];
+// Not one of jsbeeb's own ROMs, so vite.config.mjs copies it into the build.
+const GxrRomUrl = new URL(`${import.meta.env.BASE_URL}roms/gxr.rom`, window.location.href).href;
 
 /** What Sound needs of jsbeeb's audio, which outlives each machine, and of the machine that is playing on it. */
 class MachineAudio {
@@ -202,10 +204,8 @@ export class Emulator {
                 canvas: this.screen,
                 model: this.machine,
                 start: false,
-                // Where the build copies jsbeeb's ROMs and sounds to.
-                assets: new URL(import.meta.env.BASE_URL, window.location.href).href,
                 audio: this.audio,
-                fittings: {extraRoms: this.hasGxr ? ["gxr.rom"] : []},
+                fittings: {extraRoms: this.hasGxr ? [GxrRomUrl] : []},
                 input: {
                     keyLayout: KeyLayout.natural,
                     keymap: this.model.isMaster ? [] : KeypadEnterAsReturn,

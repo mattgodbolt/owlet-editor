@@ -44,17 +44,10 @@ export default defineConfig(({command}) => ({
         }),
         viteStaticCopy({
             targets: [
+                // make roms fetches it there; jsbeeb's own ROMs, sounds and worklets the build finds through jsbeeb.
                 {
-                    src: "node_modules/jsbeeb/public/roms/**/*",
+                    src: "node_modules/jsbeeb/public/roms/gxr.rom",
                     dest: "roms",
-                    rename: {stripBase: 4},
-                    globOptions: {
-                        ignore: ["**/*.txt", "**/*README*"],
-                    },
-                },
-                {
-                    src: "node_modules/jsbeeb/public/sounds/tape/*",
-                    dest: "sounds/tape",
                     rename: {stripBase: true},
                 },
             ],
@@ -78,11 +71,6 @@ export default defineConfig(({command}) => ({
                 },
             },
         },
-    },
-    // jsbeeb imports its shaders with ?raw, which esbuild's dependency pre-bundling cannot load,
-    // so let Vite serve and transform jsbeeb itself.
-    optimizeDeps: {
-        exclude: ["jsbeeb"],
     },
     server: {
         port: 8080,
