@@ -14,7 +14,7 @@ import {PrinterTab} from "./printer-tab";
 import {SaveMemory} from "./save-memory";
 import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
-import {expandCode} from "./expand-code";
+import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
 import {owletText} from "./tokens";
 import {createTokenisers, tokeniserFor} from "./tokeniser";
@@ -164,6 +164,16 @@ export class OwletEditor {
             contextMenuGroupId: "navigation",
             contextMenuOrder: 1.5,
             run: () => this.expandCode(),
+        });
+
+        this.editor.addAction({
+            id: "abbreviate-code",
+            label: "Abbreviate code",
+            keybindings: [KeyMod.CtrlCmd | KeyCode.Period],
+            keybindingContext: null,
+            contextMenuGroupId: "navigation",
+            contextMenuOrder: 1.5,
+            run: () => this.abbreviateCode(),
         });
 
         // Alt+F8 and Ctrl+. are often intercepted outside the page (the problem hover advertises them); these come
@@ -589,6 +599,10 @@ export class OwletEditor {
         this.saveMemory.open();
     }
 
+    abbreviateCode() {
+        this.updateEditorText(abbreviateCode(this.getBasicText(), this.dialect), "abbreviate code");
+    }
+
     expandCode() {
         // The tokeniser is created asynchronously at startup; until it exists nothing can be judged, so expand as before.
         const fits = line => {
@@ -723,6 +737,7 @@ export class OwletEditor {
             run: () => this.run(),
             new: () => this.updateEditorText("", "new"),
             tokenise: () => this.tokenise(),
+            abbreviate: () => this.abbreviateCode(),
             expand: () => this.expandCode(),
             share: () => this.share(),
             save: () => this.save(),

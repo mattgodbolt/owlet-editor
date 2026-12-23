@@ -19,6 +19,22 @@ export function debbreviate(text, dialect) {
         .join("\n");
 }
 
+// The text with each keyword abbreviated (when there's a shorter abbreviated form).
+export function abbreviateCode(text, dialect) {
+    return text
+        .split("\n")
+        .map(line =>
+            lexLine(line, dialect)
+                .map(token =>
+                    token.kind === "keyword" && !token.raw && token.kw.abbr
+                        ? token.kw.abbr
+                        : line.slice(token.start, token.end),
+                )
+                .join(""),
+        )
+        .join("\n");
+}
+
 function decode2048(input) {
     try {
         let code = input.match(/🗜(\S*)/);
