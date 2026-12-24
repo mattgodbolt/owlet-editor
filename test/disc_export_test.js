@@ -190,9 +190,7 @@ describe("The exported disc's SCREEN file", () => {
                 async () => {
                     const session = await ran("Master", lines);
                     const hidden = shows === ShadowView ? MainView : ShadowView;
-                    expect(session.processor.acccon & AccconX).toBe(
-                        lines.includes(PagesShadowForCpu) ? AccconX : 0,
-                    );
+                    expect(session.memory.shadowAt(0x3000)).toBe(lines.includes(PagesShadowForCpu));
                     const {base, bytes} = screenDump(session);
                     expect(bytes).toEqual(bytesIn(shows, session, base, bytes.length));
                     expect(bytes).not.toEqual(bytesIn(hidden, session, base, bytes.length));
