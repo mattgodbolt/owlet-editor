@@ -243,8 +243,12 @@ canvas.screen-overlay {
   }
 
   &[data-state="armed"] {
-    animation: soundPrompt 2s ease-in-out infinite;
+    animation: buttonPrompt 2s ease-in-out infinite;
   }
+}
+
+#printer-button.unread {
+  animation: buttonPrompt 2s ease-in-out infinite;
 }
 
 // Unseen copies of the two labels of the usual loop keep the button the same width whichever it shows. "Click for
@@ -512,7 +516,7 @@ canvas.screen-overlay {
   }
 }
 
-@keyframes soundPrompt {
+@keyframes buttonPrompt {
   50% {
     background-color: var(--color-highlight);
   }
@@ -937,6 +941,48 @@ input {
 #reference {
   display: none;
   height: 100%;
+}
+
+#printer {
+  display: none;
+  height: 100%;
+
+  .printer-bar {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 8px;
+    box-sizing: content-box;
+    background: var(--color-toolbar);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+  }
+
+  #printer-status {
+    margin-left: 8px;
+    color: var(--color-status);
+  }
+
+  #printer-empty {
+    padding: 0 16px;
+  }
+
+  #printer-paper {
+    height: calc(100% - 48px);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 16px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #eee;
+
+    &[hidden] {
+      display: none;
+    }
+  }
 }
 
 .vdu-ref {

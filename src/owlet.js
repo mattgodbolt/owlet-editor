@@ -10,6 +10,7 @@ import "monaco-editor/editor/contrib/codeAction/browser/codeActionContributions"
 
 import {Emulator} from "./emulator";
 import {BasicDebugger} from "./basic-debugger";
+import {PrinterTab} from "./printer-tab";
 import {SaveMemory} from "./save-memory";
 import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
@@ -210,6 +211,7 @@ export class OwletEditor {
 
         this.emulator = new Emulator($("#emulator"));
         this.saveMemory = new SaveMemory(this.emulator);
+        this.printerTab = new PrinterTab(this.emulator);
         for (const modal of document.querySelectorAll("dialog.modal")) wrapTab(modal);
         this.emulator.onRunningChange = running => this.showRunning(running);
         this.basicDebugger = new BasicDebugger(this.editor, this.emulator, () => this.dialect);
@@ -538,26 +540,40 @@ export class OwletEditor {
         $play.toggleClass("play", !running);
         $("#screen-button").attr(
             "aria-label",
-            running ? "Pause the emulator" : "Resume the emulator",
+            !running
+                ? "Resume the emulator"
+                : this.view === "screen"
+                  ? "Pause the emulator"
+                  : "Show the emulator",
         );
     }
 
+    /**
+     * Shows `selected` in the emulator's pane, pausing the emulator unless that is its screen (which pauses only when chosen
+     * again) or the Printer tab, which leaves it as it was so that a program can be watched printing.
+     */
     selectView(selected) {
-        const $screenButton = $("#screen-button");
-        if (
-            selected !== "screen" ||
-            (selected === "screen" && this.emulator.running && $screenButton.hasClass("selected"))
-        ) {
+        const again = selected === this.view;
+        this.view = selected;
+        if (selected === "screen") {
+            if (again && this.emulator.running) this.emulator.pause();
+            else this.emulator.start();
+        } else if (selected !== "printer") {
             this.emulator.pause();
-        } else {
-            this.emulator.start();
         }
 
-        for (const element of ["screen", "about", "examples", "reference"]) {
+        for (const element of ["screen", "about", "examples", "reference", "printer"]) {
             $(`#${element}`).toggle(element === selected);
             $(`#${element}-button`).toggleClass("selected", element === selected);
         }
         this.basicDebugger.setScreenShown(selected === "screen");
+        this.printerTab.setShown(selected === "printer");
+        this.showRunning(this.emulator.running);
+    }
+
+    /** Shows `view`, or goes back to the screen if it is already shown. */
+    toggleView(view) {
+        this.selectView(this.view === view ? "screen" : view);
     }
 
     share() {
@@ -714,10 +730,10 @@ export class OwletEditor {
             emulator: () => this.selectView("screen"),
             examples: () => this.selectView("examples"),
             about: () => this.selectView("about"),
-            reference: () =>
-                this.selectView(
-                    $("#reference-button").hasClass("selected") ? "screen" : "reference",
-                ),
+            reference: () => this.toggleView("reference"),
+            printer: () => this.toggleView("printer"),
+            copyPrinter: () => this.printerTab.copy(),
+            clearPrinter: () => this.emulator.clearPrinter(),
 
             virtualbeeb: () => {
                 const gxr = this.emulator.hasGxr ? "&rom=gxr.rom" : "";

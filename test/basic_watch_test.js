@@ -136,11 +136,11 @@ describe("BasicWatch resident integers", () => {
             it("leaves the machine on its fast path when it stops watching", async () => {
                 const {testMachine} = await bootedMachine(machine);
                 const watch = new BasicWatch();
-                expect(testMachine.processor.debugWrite.handlers).toEqual([]);
+                expect(testMachine.debug.listening).toBe(false);
                 watch.read(testMachine);
-                expect(testMachine.processor.debugWrite.handlers).toHaveLength(1);
+                expect(testMachine.debug.listening).toBe(true);
                 watch.untrack();
-                expect(testMachine.processor.debugWrite.handlers).toEqual([]);
+                expect(testMachine.debug.listening).toBe(false);
             });
         });
     }
@@ -151,7 +151,7 @@ describe("BasicWatch", () => {
         const testMachine = new MachineSession("B");
         await testMachine.initialise();
         const bank = testMachine.memory.bankPagedBy(testMachine.memory.peek(LanguageRomNumber));
-        testMachine.processor.romBank(bank).fill(0);
+        testMachine.memory.loadBank(bank, []);
         expect(new BasicWatch().read(testMachine)).toEqual({basic: false, title: ""});
     });
 
@@ -310,8 +310,7 @@ describe("BasicWatch running line", () => {
                 );
                 // Stopped after the base is written and before the offset is, an interrupt is taken there.
                 await testMachine.runUntilAddress(after, 1, {bank});
-                testMachine.processor.sysvia.setca1(true);
-                testMachine.processor.sysvia.setca1(false);
+                testMachine.debug.vsync();
                 await testMachine.runUntilAddress(after + OffsetStoreDistance, 1, {bank});
                 expect(watch.read(testMachine).line?.number).toBe(0);
                 await testMachine.runUntilAddress(
@@ -354,8 +353,7 @@ describe("BasicWatch running line", () => {
                 );
                 await testMachine.type("RUN");
                 await testMachine.runUntilAddress(returned, 1, {bank});
-                testMachine.processor.sysvia.setca1(true);
-                testMachine.processor.sysvia.setca1(false);
+                testMachine.debug.vsync();
                 await testMachine.runFor(CyclesPerRun);
                 expect(watch.read(testMachine).line?.number).toBe(10);
             });
@@ -1951,10 +1949,10 @@ describe("BasicWatch waits", () => {
                 },
                 {
                     name: "BREAK",
-                    stop: async ({processor}) => {
-                        processor.setReset(true);
-                        await processor.execute(KeyHeldCycles);
-                        processor.setReset(false);
+                    stop: async testMachine => {
+                        testMachine.keyboard.setBreak(true);
+                        await testMachine.runFor(KeyHeldCycles);
+                        testMachine.keyboard.setBreak(false);
                     },
                     error: null,
                 },
