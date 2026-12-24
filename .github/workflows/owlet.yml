@@ -1,9 +1,17 @@
 name: Owlet CI and CD
 
-on: [push]
+# push covers branches in this repo; pull_request is for forks, so the job skips
+# same-repo PR events to avoid running everything twice.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
