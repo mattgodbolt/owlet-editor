@@ -276,6 +276,24 @@ for (const {name, state} of Machines) {
             expect(problems).toEqual([]);
         });
 
+        test("a line number is not a link once its line has been edited", async ({
+            page,
+            baseURL,
+        }) => {
+            const problems = await open(page, baseURL, Program, state);
+            await debugButton(page).click();
+            const link = panel(page).getByRole("button", {name: "line 60"});
+            await expect(link).toBeVisible();
+
+            await editorLine(page, 60).click();
+            await page.keyboard.press("End");
+            await page.keyboard.type(":END");
+
+            await expect(link).toHaveCount(0);
+            await expect(panel(page).locator(".debug-routine")).toHaveText("PROCshow line 60");
+            expect(problems).toEqual([]);
+        });
+
         test("the marked statement moves between the lines the program runs", async ({
             page,
             baseURL,
