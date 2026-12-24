@@ -1,4 +1,5 @@
-import {debbreviate, expandCode} from "../src/expand-code";
+import {abbreviateCode, debbreviate, expandCode} from "../src/expand-code";
+import {matchKeyword} from "../src/parser/lexer";
 import {Flags, isFnProc, keywords, pseudoVariables} from "../src/tokens";
 import {
     BasicIIDialect,
@@ -136,7 +137,7 @@ describe.each([
     const romRows = romKeywords(rom);
     it("should have the pseudo-variables the ROM flags", () => {
         expect([...pseudoVariables].sort()).toEqual(
-            spellings(romRows, row => row.flags & Flags.PseudoVariable).sort(),
+            spellings(romRows, row => row.flags & Flags.Pseudo).sort(),
         );
         expect([...pseudoVariables].sort()).toEqual(["HIMEM", "LOMEM", "PAGE", "PTR", "TIME"]);
     });
@@ -317,6 +318,35 @@ describe("Debbreviation and the ROM", () => {
             assert.strictEqual(romTokens.get(expanded), romTokens.get(text), text);
         }
         assert.notStrictEqual(romTokens.get("IFCOUNTTHEN*LO. P.DATA"), romTokens.get(cases[0][0]));
+    });
+});
+
+describe.each([
+    ["BASIC II", BasicIIDialect],
+    ["BASIC IV", BasicIVDialect],
+])("The abbreviations in %s's keyword table", (_, dialect) => {
+    it("should each be the shortest the lexer reads as that token, where that saves anything", () => {
+        const shortest = kw => {
+            for (let length = 1; length < kw.keyword.length - 1; length++) {
+                const abbr = `${kw.keyword.slice(0, length)}.`;
+                if (matchKeyword(abbr, 0, dialect)?.kw.token === kw.token) return abbr;
+            }
+            // The statement form of a pseudo-variable is spelled as the function's row, which is the one matched.
+            const typed = dialect.keywords.find(other => other.keyword === kw.keyword);
+            return typed === kw ? undefined : typed.abbr;
+        };
+        for (const kw of dialect.keywords) expect(kw.abbr, kw.keyword).toBe(shortest(kw));
+    });
+});
+
+describe("Abbreviating code", () => {
+    it.each([
+        ["keywords", 'PRINT "PRINT":REM PRINT', 'P. "PRINT":REM PRINT', ModelBDialect],
+        ["COLOR on a Model B", "COLOR 1", "C. 1", ModelBDialect],
+        ["a name starting COLOR on a Model B", "COLORS=7", "COLORS=7", ModelBDialect],
+        ["COLOR and EDIT on a Master", "COLOR 1:EDIT", "C. 1:ED.", BasicIVDialect],
+    ])("abbreviates %s", (_, text, abbreviated, dialect) => {
+        expect(abbreviateCode(text, dialect)).toBe(abbreviated);
     });
 });
 

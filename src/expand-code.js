@@ -1,4 +1,5 @@
 import {decode} from "base2048";
+import {tokeniseLines} from "./parser/highlight.js";
 import {lexLine} from "./parser/lexer.js";
 import {detokenise} from "./detokenise.js";
 
@@ -21,14 +22,14 @@ export function debbreviate(text, dialect) {
 
 // The text with each keyword abbreviated (when there's a shorter abbreviated form).
 export function abbreviateCode(text, dialect) {
-    return text
-        .split("\n")
-        .map(line =>
-            lexLine(line, dialect)
+    const lines = text.split("\n");
+    return tokeniseLines(lines, dialect)
+        .map((tokens, i) =>
+            tokens
                 .map(token =>
                     token.kind === "keyword" && !token.raw && token.kw.abbr
                         ? token.kw.abbr
-                        : line.slice(token.start, token.end),
+                        : lines[i].slice(token.start, token.end),
                 )
                 .join(""),
         )

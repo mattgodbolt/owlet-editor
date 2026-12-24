@@ -77,7 +77,7 @@ export function matchKeyword(text, i, dialect) {
         while (length < word.length && text[i + length] === word[length]) length++;
         if (length === word.length || text[i + length] === ".") {
             const end = i + length + (length === word.length ? 0 : 1);
-            return kw.flags & Flags.Conditional && isNameChar(text[end]) ? null : {kw, end};
+            return kw.flags & Flags.Cond && isNameChar(text[end]) ? null : {kw, end};
         }
     }
     return null;
@@ -86,7 +86,7 @@ export function matchKeyword(text, i, dialect) {
 // A name and a dot that abbreviate a Conditional keyword were not read as one because a letter or digit followed.
 function isUnreadAbbreviation(text, start, end, dialect) {
     const abbreviated = text[end] === "." && matchKeyword(`${text.slice(start, end)}.`, 0, dialect);
-    return Boolean(abbreviated && abbreviated.kw.flags & Flags.Conditional);
+    return Boolean(abbreviated && abbreviated.kw.flags & Flags.Cond);
 }
 
 // Tokens are {kind, start, end}, with kw (the table entry, which for a statement form of a pseudo-variable is the
@@ -190,7 +190,7 @@ export class Lexer {
     }
 
     keyword(kw, end, raw = false) {
-        const statementForm = kw.flags & Flags.PseudoVariable && this.start && !raw;
+        const statementForm = kw.flags & Flags.Pseudo && this.start && !raw;
         const token = this.push("keyword", end, {
             kw: statementForm ? keywordByToken.get(kw.token + StatementFormOffset) : kw,
             raw,
