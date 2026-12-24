@@ -82,6 +82,28 @@ async function run({testMachine, tokenisers}, lines) {
 const shownResidents = watch =>
     Object.fromEntries(watch.read(watch.machine).residents.map(({name, value}) => [name, value]));
 
+describe("BasicWatch routines", () => {
+    it("lists functions then procedures, each in order of name rather than of first call", async () => {
+        const booted = await bootedMachine("B");
+        const watch = new BasicWatch();
+        watch.track(booted.testMachine);
+        await run(booted, [
+            "IFFNfz IFFNfa IFFNZ",
+            "PROCpz:PROCpa",
+            "END",
+            "DEFFNfz=1",
+            "DEFFNfa=1",
+            "DEFFNZ=1",
+            "DEFPROCpz",
+            "ENDPROC",
+            "DEFPROCpa",
+            "ENDPROC",
+        ]);
+        const names = watch.read(booted.testMachine).routines.map(({name}) => name);
+        expect(names).toEqual(["FNZ", "FNfa", "FNfz", "PROCpa", "PROCpz"]);
+    });
+});
+
 describe("BasicWatch resident integers", () => {
     for (const machine of ["B", "Master"]) {
         describe(`on the ${machine}`, () => {
@@ -202,8 +224,8 @@ describe("BasicWatch", () => {
                     value("n", "0"),
                 ],
                 routines: [
-                    {name: "PROCp", line: {number: 70}},
                     {name: "FNf", line: {number: 90}},
+                    {name: "PROCp", line: {number: 70}},
                 ],
             });
         });

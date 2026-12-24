@@ -118,11 +118,12 @@ const spelt = (bytes, keywords) =>
         .join("");
 
 /**
- * The procedures and functions called so far, as {name, line}, the line being the one with its DEF, as {number, bytes,
- * offset: null}, or null.
+ * The functions then procedures called so far, each in order of name, as {name, line}, the line being the one with its
+ * DEF, as {number, bytes, offset: null}, or null. BASIC's own order is that of their first calls.
  */
 function routinesDefined(peek, page, definitions) {
-    return definitions.map(({name, address}) => {
+    const sorted = definitions.toSorted((a, b) => (a.name < b.name ? -1 : 1));
+    return sorted.map(({name, address}) => {
         const line = lineHolding(peek, page, address);
         return {
             name,
