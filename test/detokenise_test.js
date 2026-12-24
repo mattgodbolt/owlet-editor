@@ -1,9 +1,10 @@
-import {tokeniseBasicII} from "../src/tokeniser";
+// @vitest-environment node
+import {createTokenisers, tokeniseBasicII} from "../src/tokeniser";
 import {detokenise, forEachBasicLine, partialDetokenise} from "../src/detokenise";
 import {BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import {expandCode} from "../src/expand-code";
 import Examples from "../src/examples.yaml";
-import {describe, it} from "vitest";
+import {beforeAll, describe, it} from "vitest";
 import assert from "assert";
 
 describe("Detokenisation", () => {
@@ -209,6 +210,26 @@ describe("Shrink and empty lines", () => {
             assert.strictEqual(decode(shrink(basic)), decode(basic));
         },
     );
+});
+
+describe("Shrink on a Master", () => {
+    let master;
+    beforeAll(async () => ({master} = await createTokenisers()));
+
+    it.each([
+        "REM PLOT",
+        "DATA PRINT",
+        "PROCPRINT",
+        "DEF PROCPRINT",
+        "GOTO 20",
+        "IF A THEN 20 ELSE 30",
+        "EDIT 10",
+        ...Examples.examples.filter(example => example.basic).map(example => example.basic),
+    ])("should leave the tokenised program as it was for %j", source => {
+        const tokenised = master.tokenise(source);
+        const shrunk = partialDetokenise(tokenised, BasicIVDialect, source);
+        assert.strictEqual(master.tokenise(shrunk), tokenised);
+    });
 });
 
 describe("Shrink and the characters for the bytes &0A and &0D", () => {
