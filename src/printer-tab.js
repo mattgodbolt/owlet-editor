@@ -1,7 +1,8 @@
 import {toClipboard} from "./save-memory";
 import {owletText} from "./tokens";
 
-// A line ends with CR alone on a Model B, whose MOS leaves out the LF unless told not to (*FX6), and LF CR on a Master.
+// The MOS ends a line with LF CR, less the character *FX6 has it keep from the printer: LF at first on a Model B, and
+// none on a Master. VDU 1 sends either regardless.
 const LineEnd = /\r\n?|\n\r?/g;
 
 /** The printer's output as text the editor can take: lines, and any other byte as the character Owlet writes for it. */
