@@ -32,7 +32,7 @@ function keywordStartingWith(name) {
 // text the marker covers, `previous` the text of the token before it (null if none) and `statementName` true if that
 // token is a name that begins the statement.
 export function problemMessage(
-    {message, explanation, unfinished, hole, missingAfter, unclosed, stricter},
+    {message, explanation, unfinished, hole, missingAfter, unclosed, stricter, wanted},
     {at, previous, statementName},
     dialect,
 ) {
@@ -40,7 +40,7 @@ export function problemMessage(
     if (stricter) return message;
     const rom = message ? ` (BASIC: ${message})` : "";
     if (explanation) return explanation + rom;
-    const needed = message === "ON syntax" ? neededAfterOn(dialect) : Needed[message];
+    const needed = wanted ?? (message === "ON syntax" ? neededAfterOn(dialect) : Needed[message]);
     let plain;
     if (hole) {
         plain = needed ? `Expected ${needed} before ${at}` : `Unfinished before ${at}`;

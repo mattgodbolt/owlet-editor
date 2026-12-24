@@ -185,6 +185,8 @@ class Failure {
         this.explanation = explanation;
         this.code = code;
         this.fix = undefined;
+        // What should be here, where the ROM's error names something else or nothing.
+        this.wanted = undefined;
     }
 }
 
@@ -272,6 +274,13 @@ export class Recogniser {
         throw new Failure(message, token, unfinished, this.peek(), explanation, code);
     }
 
+    // Fails where something other than what `wanted` names stands.
+    failWanting(wanted, message) {
+        const failure = new Failure(message, this.peek(), this.peek().kind === "end", this.peek());
+        failure.wanted = wanted;
+        throw failure;
+    }
+
     expectPunct(text, message = ExpectedPunct[text]) {
         if (!this.isPunct(text)) this.fail(message);
         return this.next();
@@ -354,7 +363,7 @@ export class Recogniser {
     // BASIC wants more is marked after its last token (`eol`), where the missing text goes.
     mark(failure, statementStart, assembling) {
         let {token} = failure;
-        const {message, explanation, code, fix} = failure;
+        const {message, explanation, code, fix, wanted} = failure;
         const ended =
             failure.unfinished ||
             this.completable(token, statementStart, assembling) ||
@@ -391,6 +400,7 @@ export class Recogniser {
             ...(explanation && {explanation}),
             ...(code && {code}),
             ...(fix && {fix}),
+            ...(wanted && {wanted}),
         };
         this.problems.push(problem);
         if (unfinished) return problem;
@@ -869,8 +879,12 @@ export class Recogniser {
         this.fail(message, opener, this.is("end"), `Expected ${needed} after ${this.last.text}`);
     }
 
-    name(message = "Syntax error") {
-        if (!this.is("name")) this.fail(message);
+    // A `wanted` of null leaves the message to say only what is not expected.
+    name(message = "Syntax error", wanted = "a variable") {
+        if (!this.is("name")) {
+            if (wanted) this.failWanting(wanted, message);
+            this.fail(message);
+        }
         this.next();
         if (this.isPunct("(") && this.adjacent()) this.subscripts();
     }
@@ -881,7 +895,7 @@ export class Recogniser {
 
     // Something that can be assigned to: X, X(1), $X, ?X, X?1, ?X!1, X?Y?Z (but X?1?2=3 is a Mistake). Returns whether
     // it holds a string.
-    variable(message) {
+    variable(message, wanted) {
         if (this.isPunct("$")) {
             this.next();
             this.primary(Indirection.$);
@@ -891,7 +905,7 @@ export class Recogniser {
         if (this.isPunct("?", "!")) this.primary(Indirection[this.next().text]);
         else {
             string = this.peek().text?.endsWith("$") ?? false;
-            this.name(message);
+            this.name(message, wanted);
         }
         if (!string && this.isPunct("?", "!") && this.adjacent()) {
             const operator = this.next();
@@ -1233,7 +1247,8 @@ export class Recogniser {
             if (this.separator("'", ",", ";") || this.printItem()) continue;
             if (this.atEnd()) return;
             const prompt = this.peek();
-            if (prompt.kind !== "string") this.variable();
+            // A prompt, SPC or TAB( could stand here too.
+            if (prompt.kind !== "string") this.variable(undefined, null);
             else if (prompt.closed) this.next();
             else this.fail('Missing "', prompt, true);
         }
@@ -1442,7 +1457,7 @@ export class Recogniser {
     }
 
     FOR() {
-        const string = this.variable(null);
+        const string = this.variable(null, "a numeric variable");
         const equals = this.expectPunct("=");
         if (string) this.stringLoop(equals);
         else this.assigned(Num, () => this.peek().kw?.keyword === "TO");
@@ -1480,11 +1495,12 @@ export class Recogniser {
     }
 
     NEXT() {
-        while (this.is("name") || this.isPunct(",")) {
-            // A string variable cannot count a loop.
-            if (this.peek().text.endsWith("$")) this.fail("Syntax error");
+        // A string variable cannot count a loop.
+        while (this.isPunct(",") || (this.is("name") && !this.peek().text.endsWith("$")))
             this.next();
-        }
+        const variableDue = this.last.kw?.keyword === "NEXT" || this.last.text === ",";
+        if (!this.atEnd() && (variableDue || this.is("name")))
+            this.failWanting("a numeric variable", "Syntax error");
     }
 
     REPEAT() {
