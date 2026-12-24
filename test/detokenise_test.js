@@ -1,7 +1,10 @@
-import {tokeniseBasicII} from "../src/tokeniser";
+// @vitest-environment node
+import {createTokenisers, tokeniseBasicII} from "../src/tokeniser";
 import {detokenise, forEachBasicLine, partialDetokenise} from "../src/detokenise";
 import {BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
-import {describe, it} from "vitest";
+import {expandCode} from "../src/expand-code";
+import Examples from "../src/examples.yaml";
+import {beforeAll, describe, it} from "vitest";
 import assert from "assert";
 
 describe("Detokenisation", () => {
@@ -146,7 +149,7 @@ describe("Partial detokenisation", () => {
         const rawProgram =
             '\x0d\x00\x0a\x14 \xf1 "Hello world"\x0d\x00\x14\x0b \xe5 \x8d\x54\x4a\x40\x0d\xff';
         assert.strictEqual(
-            partialDetokenise(rawProgram, ModelBDialect),
+            partialDetokenise(rawProgram, ModelBDialect, "a\nb"),
             '\xf1 "Hello world"\n\xe5 10',
         );
     });
@@ -154,31 +157,78 @@ describe("Partial detokenisation", () => {
         const rawProgram =
             '\x0d\x00\x0a\x14 \xf1 "Hello world"\x0d\x00\x0b\x0b \xe5 \x8d\x54\x4a\x40\x0d\xff';
         assert.strictEqual(
-            partialDetokenise(rawProgram, ModelBDialect),
+            partialDetokenise(rawProgram, ModelBDialect, "a\nb"),
             '\xf1 "Hello world"\n11 \xe5 10',
         );
     });
     it("should not result in invisible Unicode characters", () => {
         const rawProgram = "\x0d\x00\x0a\x08\xf1\x9f\x841\x0d\xff";
-        assert.strictEqual(partialDetokenise(rawProgram, ModelBDialect), "\xf1\u019f\u01841");
+        assert.strictEqual(partialDetokenise(rawProgram, ModelBDialect, "a"), "\xf1\u019f\u01841");
     });
     it("should write the bytes that would be invisible as visible characters", () => {
         const rawProgram = "\x0d\x00\x0a\x06\xa0\xad\x0d\xff";
-        const shrunk = partialDetokenise(rawProgram, ModelBDialect);
+        const shrunk = partialDetokenise(rawProgram, ModelBDialect, "a");
         assert.strictEqual(shrunk, "\u01a0\u01ad");
         assert.strictEqual(shrunk.trim(), shrunk);
     });
     it("should reset state after a line number token", () => {
         const rawProgram =
             "\x0d\x00\x0a\x13\xe4\x8d\x54\x4a\x40:\xe5\x8d\x54\x54\x40:\xf4OK\x0d\xff";
-        assert.strictEqual(partialDetokenise(rawProgram, ModelBDialect), "\xe410:\xe520:\xf4OK");
+        assert.strictEqual(
+            partialDetokenise(rawProgram, ModelBDialect, "a"),
+            "\xe410:\xe520:\xf4OK",
+        );
     });
     it("should not expand line number token in literal string", () => {
         const rawProgram = '\x0d\x00\x0a\x13\xf1"\x8dHello":\xe5\x8d\x54\x4a\x40\x0d\xff';
         assert.strictEqual(
-            partialDetokenise(rawProgram, ModelBDialect),
+            partialDetokenise(rawProgram, ModelBDialect, "a"),
             '\xf1"\u018dHello":\xe510',
         );
+    });
+});
+
+describe("Shrink and empty lines", () => {
+    const shrink = source => partialDetokenise(tokeniseBasicII(source), ModelBDialect, source);
+    const decode = text => expandCode(text, ModelBDialect);
+
+    it.each([
+        ['P."HELLO"\n\nP."WORLD"', '\xf1"HELLO"\n\n\xf1"WORLD"'],
+        ['\nP."A"', '\n\xf1"A"'],
+        ['P."A"\n\n\n', '\xf1"A"\n\n\n'],
+        ['P."A"\n\n100P."B"\n\nP."C"', '\xf1"A"\n\n100\xf1"B"\n\n\xf1"C"'],
+        ["10\n\n30", "10\n\n30"],
+        ["", ""],
+    ])("should shrink %j to %j", (source, shrunk) => {
+        assert.strictEqual(shrink(source), shrunk);
+        assert.strictEqual(tokeniseBasicII(shrunk), tokeniseBasicII(source));
+    });
+
+    it.each(Examples.examples.filter(example => example.basic).map(({id, basic}) => [id, basic]))(
+        "should Decode the %s example the same whether or not it was shrunk first",
+        (_, basic) => {
+            assert.strictEqual(decode(shrink(basic)), decode(basic));
+        },
+    );
+});
+
+describe("Shrink on a Master", () => {
+    let master;
+    beforeAll(async () => ({master} = await createTokenisers()));
+
+    it.each([
+        "REM PLOT",
+        "DATA PRINT",
+        "PROCPRINT",
+        "DEF PROCPRINT",
+        "GOTO 20",
+        "IF A THEN 20 ELSE 30",
+        "EDIT 10",
+        ...Examples.examples.filter(example => example.basic).map(example => example.basic),
+    ])("should leave the tokenised program as it was for %j", source => {
+        const tokenised = master.tokenise(source);
+        const shrunk = partialDetokenise(tokenised, BasicIVDialect, source);
+        assert.strictEqual(master.tokenise(shrunk), tokenised);
     });
 });
 
@@ -192,7 +242,7 @@ describe("Shrink and the characters for the bytes &0A and &0D", () => {
         ["DATAĊ,č", "Ċ"],
     ])("should keep %j as visible characters", (source, visible) => {
         const tokenised = tokeniseBasicII(source);
-        const shrunk = partialDetokenise(tokenised, ModelBDialect);
+        const shrunk = partialDetokenise(tokenised, ModelBDialect, source);
         assert.ok(!shrunk.includes("\n"), JSON.stringify(shrunk));
         assert.ok(!shrunk.includes("\r"), JSON.stringify(shrunk));
         assert.ok(shrunk.includes(visible), JSON.stringify(shrunk));

@@ -163,6 +163,8 @@ export class Emulator {
         this.onPaint = null;
         // Called when a program is about to start on a machine that has just booted, or has been given a saved state.
         this.onProgramStart = null;
+        // Called for each character printed, when the output is cleared, and for each new machine, whose printer is empty.
+        this.onPrinterChange = null;
         this.onAnimFrame = () => this.frameFunc();
         this.ready = false;
         this.rebuilding = false;
@@ -225,6 +227,8 @@ export class Emulator {
             this.cyclesBefore = 0;
             this.machineAudio.play(beeb);
             beeb.video.onFrame(frame => this.frame(beeb, frame));
+            beeb.printer.addEventListener("output", () => this.onPrinterChange?.());
+            this.onPrinterChange?.();
             beeb.addEventListener("error", ({error}) => {
                 this.pause();
                 reportError(error);
@@ -322,6 +326,7 @@ export class Emulator {
         const {beeb} = this;
         beeb.pause();
         beeb.reset({hard: true});
+        this.clearPrinter();
         this.cyclesBefore = -beeb.cycles;
         await beeb.run(this.beebMachine.startCycles);
         // The machine may have been replaced meanwhile, and the program is not the new one's to run.
@@ -334,6 +339,11 @@ export class Emulator {
         this.writeToKeyboardBuffer("RUN\r");
         if (this.running) beeb.start();
         else this.start();
+    }
+
+    clearPrinter() {
+        this.beeb.printer.clear();
+        this.onPrinterChange?.();
     }
 
     writeToKeyboardBuffer(text) {

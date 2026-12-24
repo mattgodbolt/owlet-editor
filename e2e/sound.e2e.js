@@ -81,5 +81,5 @@ test("the sound button is coloured by its state", async ({page, baseURL}) => {
     expect(unavailable.backgroundColor).not.toBe(debugOn.backgroundColor);
     expect(unavailable.color).toBe(ordinary.color);
     await setState("armed");
-    await expect(sound).toHaveCSS("animation-name", "soundPrompt");
+    await expect(sound).toHaveCSS("animation-name", "buttonPrompt");
 });

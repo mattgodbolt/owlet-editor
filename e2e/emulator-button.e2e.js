@@ -33,14 +33,14 @@ test.describe("the emulator button", () => {
     });
 });
 
-test("the toolbar marks which of the screen, Examples, Docs or About is showing", async ({
+test("the toolbar marks which of the screen, Printer, Examples, Docs or About is showing", async ({
     page,
     baseURL,
 }) => {
     await openRunning(page, baseURL, 'PRINT "HELLO"');
     const current = page.locator("#emu_toolbar [aria-current]");
     await expect(current).toHaveId("screen-button");
-    for (const name of ["Examples", "Docs", "About"]) {
+    for (const name of ["Printer", "Examples", "Docs", "About"]) {
         const button = page.locator("#emu_toolbar").getByRole("button", {name, exact: true});
         await button.click();
         await expect(current).toHaveText(name);
