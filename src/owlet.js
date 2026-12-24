@@ -534,18 +534,17 @@ export class OwletEditor {
             .toggleClass("too_long", outputProgram.length > TweetMaximum);
     }
 
-    /** Shows the play/pause icon and the screen button's name for whether the emulator is running, however it got so. */
+    /**
+     * Shows on the screen button whether the emulator is running, however it got so: the icon and colour are the state,
+     * the name is what a click does.
+     */
     showRunning(running) {
-        const $play = $("#play-pause");
-        $play.toggleClass("play", !running);
-        $("#screen-button").attr(
-            "aria-label",
-            !running
-                ? "Resume the emulator"
-                : this.view === "screen"
-                  ? "Pause the emulator"
-                  : "Show the emulator",
-        );
+        const click = !running ? "resume" : this.view === "screen" ? "pause" : "show";
+        $("#screen-button").attr({
+            "data-state": running ? "running" : "paused",
+            "aria-label": `${click[0].toUpperCase()}${click.slice(1)} the emulator`,
+            title: `Emulator ${running ? "running" : "paused"}: click to ${click} it`,
+        });
     }
 
     /**
@@ -564,7 +563,9 @@ export class OwletEditor {
 
         for (const element of ["screen", "about", "examples", "reference", "printer"]) {
             $(`#${element}`).toggle(element === selected);
-            $(`#${element}-button`).toggleClass("selected", element === selected);
+            $(`#${element}-button`)
+                .toggleClass("selected", element === selected)
+                .attr("aria-current", element === selected ? "page" : null);
         }
         this.basicDebugger.setScreenShown(selected === "screen");
         this.printerTab.setShown(selected === "printer");
