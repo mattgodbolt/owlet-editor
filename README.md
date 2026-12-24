@@ -104,7 +104,7 @@ shadow mode, load it in the matching non-shadow mode instead (`MODE 1` for `MODE
 
 ## Share your creations with the BBC Micro Bot Mastodon community
 
-* One button tweet to share code (not yet updated for Mastodon)
+* Share a program as a link: Copy as URL in the Share dialog copies an address that contains the whole program
 * Automatic code golfing tools - byte token encode/decode
 
 ## Highlighting: what red means
