@@ -261,7 +261,18 @@ for (const {name, state} of Machines) {
             expect(Number(second["I%"])).toBeGreaterThan(Number(first["I%"]));
             expect(second.X).toMatch(/^\d+$/);
             expect(second["Y$"]).toMatch(/^"N\d+"$/);
-            await expect(panel(page).locator(".debug-routines")).toHaveText("PROCshow");
+            await expect(panel(page).locator(".debug-routine")).toHaveText(/^PROCshow line \d+$/);
+            expect(problems).toEqual([]);
+        });
+
+        test("a routine's line number goes to its definition", async ({page, baseURL}) => {
+            const problems = await open(page, baseURL, Program, state);
+            await debugButton(page).click();
+            await panel(page).getByRole("button", {name: "line 60"}).click();
+            await page.keyboard.type("REM ");
+            await expect(page.locator(".view-line", {hasText: "DEF PROCshow"})).toHaveText(
+                /^REM\s60/,
+            );
             expect(problems).toEqual([]);
         });
 
