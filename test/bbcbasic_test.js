@@ -2573,6 +2573,15 @@ describe("Syntax markers", () => {
     });
     it.each([
         ["GOTO 20 30", "30 is not expected here (BASIC: Syntax error)", 9, 11],
+        // Where only a variable will do (#472).
+        ["CALL @%,7", "Expected a variable here, not 7 (BASIC: No such variable)", 9, 10],
+        ["INPUT#A%,7", "Expected a variable here, not 7 (BASIC: Syntax error)", 10, 11],
+        ["LET7=X", "Expected a variable here, not 7 (BASIC: Syntax error)", 4, 7],
+        ["LOCAL7", "Expected a variable here, not 7", 6, 7],
+        ["READ7", "Expected a variable here, not 7", 5, 6],
+        ["NEXT7", "Expected a numeric variable here, not 7 (BASIC: Syntax error)", 5, 6],
+        ["NEXTA$", "Expected a numeric variable here, not A$ (BASIC: Syntax error)", 5, 7],
+        ["INPUT7", "7 is not expected here (BASIC: Syntax error)", 6, 7],
         ["PRINT )", "Expected a value here, not ) (BASIC: No such variable)", 7, 8],
         ["X=1+*", "Expected a value here, not * (BASIC: No such variable)", 5, 6],
         ["X=(1+:Y=2", "Expected a value after + (BASIC: No such variable)", 5, 6],

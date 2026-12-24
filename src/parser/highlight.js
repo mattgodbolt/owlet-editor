@@ -143,7 +143,7 @@ export function tokeniseLines(lines, dialect) {
 }
 
 // What each line's errors are, for editor markers: {line, start, end, message, explanation, unfinished, hole,
-// missingAfter, stricter, code}. A line that ends where BASIC wants more has an empty span (`start` equal to `end`)
+// missingAfter, stricter, code, wanted}. A line that ends where BASIC wants more has an empty span (`start` equal to `end`)
 // just after its last token, which is where the missing text goes; one unfinished in another way (a word that could
 // grow, a string with no closing quote) is shown at its last token and on to the end of the line, and one that
 // something is missing from (a `hole`) at the token where it stops; `message` is the error BASIC would give, or
@@ -169,6 +169,7 @@ export function programProblems(recognisers) {
                 stricter,
                 code,
                 fix,
+                wanted,
             }) => ({
                 line: i + 1,
                 start: eol ? last.end : unfinished && !hole ? last.start : token.start,
@@ -181,6 +182,7 @@ export function programProblems(recognisers) {
                 stricter: Boolean(stricter),
                 code,
                 ...(fix && {fix}),
+                ...(wanted && {wanted}),
             }),
         );
     });
