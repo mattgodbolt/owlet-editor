@@ -169,7 +169,7 @@ export class OwletEditor {
         this.editor.addAction({
             id: "abbreviate-code",
             label: "Abbreviate code",
-            keybindings: [KeyMod.CtrlCmd | KeyCode.Period],
+            keybindings: [KeyMod.Alt | KeyCode.KeyA],
             keybindingContext: null,
             contextMenuGroupId: "navigation",
             contextMenuOrder: 1.5,
