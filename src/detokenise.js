@@ -1,6 +1,5 @@
 import {byteChar, Flags, LineNumberToken} from "./tokens.js";
 import {lexLine} from "./parser/lexer.js";
-import {ImplicitLineNumberStep} from "./tokeniser.js";
 
 const FirstTokenByte = 0x80;
 const QuoteByte = 0x22;
@@ -182,31 +181,24 @@ class PartialHandler extends StringHandler {
     }
 }
 
-// `source` is the text that was tokenised: its empty lines have no tokenised line, but still count towards the implicit
-// line numbers.
-export function partialDetokenise(rawText, dialect, source) {
+export function partialDetokenise(rawText, dialect) {
     const lines = [];
     forEachBasicLine(rawText, (lineNum, line) => {
         const handler = new PartialHandler(dialect);
         detokeniseLine(line, handler, dialect);
         lines.push({num: lineNum, line: handler.output});
     });
-    let next = 0;
-    return source
-        .split("\n")
-        .map((text, i) =>
-            text && next < lines.length
-                ? addLineNo(ImplicitLineNumberStep * (i + 1), lines[next++])
-                : "",
-        )
-        .join("\n");
+    let lineno = 0;
+    return lines.map(x => addLineNo((lineno += 10), x)).join("\n");
 }
 
 function addLineNo(lineno, x) {
-    const code = x.line.trimStart();
-    // Omit the line number if it is the same as the implicit line number since we want to avoid "Shrink" making a
-    // program with a mixture of implicit and explicit line numbers larger. A line that is only a number has to keep
-    // it, or it would become an empty line, which is no line at all.
-    if (lineno === x.num && code) return code;
-    return `${x.num}${x.line}`;
+    if (lineno === x.num) {
+        // Omit the line number if it is the same as the implicit line number
+        // since we want to avoid "Shrink" making a program with a mixture of
+        // implicit and explicit line numbers larger.
+        return x.line.trimStart();
+    } else {
+        return `${x.num}${x.line}`;
+    }
 }

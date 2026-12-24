@@ -21,8 +21,7 @@ function tokeniseAs(text, dialect) {
         lines.map(([, , rest]) => rest),
         dialect,
     );
-    lines.forEach(([line, number], i) => {
-        if (!line) return;
+    lines.forEach(([, number], i) => {
         const lineNumber = number ? parseInt(number) : ImplicitLineNumberStep * (i + 1);
         const tokens = String.fromCharCode(...romBytes(lineTokens[i]));
         if (tokens.length > MaxTokenisedLength)
