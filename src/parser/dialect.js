@@ -7,10 +7,11 @@ import {Flags, isStatementKeyword, keywords, LastCommandToken} from "../tokens.j
 // added, each straight after the entry it follows in the ROM's table, since the first entry that matches is the one used.
 const EditToken = 0xce;
 export const ColorKeyword = {keyword: "COLOR", token: 251, flags: Flags.Middle};
+export const EditKeyword = {keyword: "EDIT", token: EditToken, flags: Flags.LineNumber, abbr: "ED."};
 const basicIVKeywords = keywords.flatMap(kw => [
     kw,
     ...(kw.keyword === "COUNT" ? [ColorKeyword] : []),
-    ...(kw.keyword === "EXT" ? [{keyword: "EDIT", token: EditToken, flags: Flags.LineNumber}] : []),
+    ...(kw.keyword === "EXT" ? [EditKeyword] : []),
 ]);
 
 // The keywords BASIC takes as commands at its prompt, which are the tokens from AUTO up to the last command.
