@@ -201,7 +201,10 @@ describe("BasicWatch", () => {
                     value("Z", "3"),
                     value("n", "0"),
                 ],
-                routines: ["PROCp", "FNf"],
+                routines: [
+                    {name: "PROCp", line: {number: 70}},
+                    {name: "FNf", line: {number: 90}},
+                ],
             });
         });
     }

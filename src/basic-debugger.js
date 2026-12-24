@@ -175,6 +175,7 @@ export class BasicDebugger {
             status: null,
             mark: null,
             variables: null,
+            routines: null,
             range: null,
             handled: null,
             handledRange: null,
@@ -216,7 +217,8 @@ export class BasicDebugger {
         this.showRange(range, mark);
         this.showStatus(describe(state, range), state.error ? mark : null);
         this.showHandled(state.basic ? state.handled : {total: 0, errors: []});
-        this.showVariables(state.basic ? state : {residents: [], variables: [], routines: []});
+        this.showVariables(state.basic ? state : {residents: [], variables: []});
+        this.showRoutines(state.basic ? state.routines : []);
         this.vdu.update();
     }
 
@@ -314,12 +316,47 @@ export class BasicDebugger {
         this.status.dataset.mark = mark ?? "";
     }
 
-    showVariables({residents, variables, routines}) {
+    showVariables({residents, variables}) {
         const all = [...residents, ...variables];
-        const shown = JSON.stringify([all, routines]);
+        const shown = JSON.stringify(all);
         if (shown === this.shown.variables) return;
         this.shown.variables = shown;
         this.variables.replaceChildren(...all.map(variable));
-        this.routines.textContent = routines.join(" ");
+    }
+
+    /**
+     * Lists the procedures and functions, each with a button to go to its definition where the editor still has that
+     * line. Kept apart from the variables, which change too often for a button among them to be clicked.
+     */
+    showRoutines(routines) {
+        const rows = routines.map(({name, line}) => ({
+            name,
+            number: line?.number,
+            editorLine: line && statementAt(this.statements(), line)?.lineNumber,
+        }));
+        const shown = JSON.stringify(rows);
+        if (shown === this.shown.routines) return;
+        this.shown.routines = shown;
+        this.routines.replaceChildren(...rows.map(row => this.routine(row)));
+    }
+
+    routine({name, number, editorLine}) {
+        const row = element("span", "debug-routine", name);
+        if (number === undefined) return row;
+        if (!editorLine) {
+            row.append(` line ${number}`);
+            return row;
+        }
+        const link = element("button", "debug-definition", `line ${number}`);
+        link.type = "button";
+        link.addEventListener("click", () => this.goTo(editorLine));
+        row.append(" ", link);
+        return row;
+    }
+
+    goTo(lineNumber) {
+        this.editor.setPosition({lineNumber, column: 1});
+        this.editor.revealLineInCenterIfOutsideViewport(lineNumber);
+        this.editor.focus();
     }
 }
