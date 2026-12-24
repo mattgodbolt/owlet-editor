@@ -27,7 +27,7 @@ export const LanguageId = "BBCBASIC";
 // one (which BASIC reads as a name when a name character follows) ending where no name character follows.
 function keywordWordPattern(dialect) {
     const conditional = new Set(
-        dialect.keywords.filter(kw => kw.flags & Flags.Conditional).map(kw => kw.keyword),
+        dialect.keywords.filter(kw => kw.flags & Flags.Cond).map(kw => kw.keyword),
     );
     return [...new Set(dialect.keywords.map(kw => kw.keyword))]
         .sort((x, y) => y.length - x.length)

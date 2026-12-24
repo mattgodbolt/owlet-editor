@@ -120,8 +120,7 @@ function detokeniseLine(line, handler, dialect) {
                 identifier = undefined;
             }
             handler.onToken(charCode);
-            if (handler.keywords.get(charCode)?.flags & Flags.Conditional)
-                afterConditionalToken = true;
+            if (handler.keywords.get(charCode)?.flags & Flags.Cond) afterConditionalToken = true;
         } else if (charCode < 32 || charCode === 127) {
             identifier = undefined;
             handler.onCharCode(charCode);
