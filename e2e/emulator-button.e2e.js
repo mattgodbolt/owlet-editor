@@ -33,7 +33,7 @@ test.describe("the emulator button", () => {
     });
 });
 
-test("the button of what is shown in place of the screen is marked as the current one", async ({
+test("the toolbar marks which of the screen, Examples, Docs or About is showing", async ({
     page,
     baseURL,
 }) => {
