@@ -104,7 +104,9 @@ shadow mode, load it in the matching non-shadow mode instead (`MODE 1` for `MODE
 
 ## Share your creations with the BBC Micro Bot Mastodon community
 
-* One button tweet to share code (not yet updated for Mastodon)
+* Post a program: copy it from the editor, paste it into a new Mastodon post and add `#bbcmicrobot`. Add a rocket or
+  clapperboard emoji for the 3 hour run time. [#393](https://github.com/mattgodbolt/owlet-editor/issues/393) is about
+  making this easier.
 * Automatic code golfing tools - byte token encode/decode
 
 ## Highlighting: what red means
