@@ -1210,6 +1210,10 @@ describe("Junk after a complete instruction", () => {
         ["[OPT0:LDAHIMEM%:]", "HIMEM%"],
         ["[OPT0:LDAGETX:]", "GETX"],
         ["[OPT0:LDALENX:]", "LENX"],
+        // A comment after the instruction changes nothing (#433).
+        ["[OPT0:LDATOPX \\ note", "TOPX"],
+        ["[OPT0:LDATOP% \\ note:]", "TOP%"],
+        ["[OPT0:LDAPAGE%\\note", "PAGE%"],
     ])("%s should mark %j as a keyword's name, with a space as the fix", (text, name) => {
         const problem = stricter(text).find(p => p.code === "space-after-mnemonic");
         assert.strictEqual(text.slice(problem.start, problem.end), name);

@@ -189,7 +189,7 @@ export class Assembler {
         const operand = r.peek();
         this.operand(mnemonic);
         const operandEnd = r.last.end;
-        if (this.comment()) return;
+        this.comment();
         const junk = [];
         while (!r.is("end") && !r.isPunct(":") && !this.isBranchElse()) junk.push(r.next());
         let spaceAdvised = false;
