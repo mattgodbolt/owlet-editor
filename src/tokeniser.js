@@ -39,9 +39,14 @@ export async function createTokenisers() {
     const rom = await createTokeniser();
     // The ROM reads a token byte as any other character, so tokenises what follows a REM, DATA or PROC token and leaves
     // the line number after a GOTO token as digits. Text with tokens in it, as "Shrink" leaves it, needs the lexer.
+    // BASIC IV's LIST leaves out a line with nothing after its number, which BASIC II's shows, so give it a space.
     const master = {
-        tokenise: text =>
-            NonAscii.test(text) ? tokeniseAs(text, BasicIVDialect) : rom.tokenise(text),
+        tokenise: text => {
+            const listable = text.replace(/^[0-9]+$/gm, "$& ");
+            return NonAscii.test(listable)
+                ? tokeniseAs(listable, BasicIVDialect)
+                : rom.tokenise(listable);
+        },
     };
     return {master, b: {tokenise: tokeniseBasicII}};
 }
