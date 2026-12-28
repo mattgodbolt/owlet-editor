@@ -488,7 +488,8 @@ export class OwletEditor {
         }
     }
 
-    // The numbers of the blank lines at the end go grey, as Monaco greys a final empty line's: they are not sent.
+    // Monaco greys the line number of an empty last line. Grey the numbers of all the blank lines at the end of the
+    // program, as none of those lines is sent to the emulator.
     greyUnsentLines() {
         const lines = this.editor.getModel().getLinesContent();
         const sent = lines.findLastIndex(line => line.trim() !== "") + 1;
