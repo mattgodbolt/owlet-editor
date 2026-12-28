@@ -188,6 +188,8 @@ export class OwletEditor {
         ]);
 
         this.followLineNumbers = followImplicitLineNumbers(this.editor, this.dialect);
+        this.unsentLines = this.editor.createDecorationsCollection();
+        this.greyUnsentLines();
         fitMarkerWidgetToWrappedMessage(this.editor);
         closeStaleProblemWidgetWhenIdle(this.editor);
         keepCursorOnScreen(this.editor);
@@ -214,6 +216,7 @@ export class OwletEditor {
             const basicText = this.getBasicText();
             this.onChangeHandler(basicText);
             this.lineNumberDetect(basicText);
+            this.greyUnsentLines();
             this.updateStatus(basicText);
             this.updateWarnings();
             this.updateSyntaxMarkers();
@@ -483,6 +486,24 @@ export class OwletEditor {
         } else {
             this.editor.updateOptions({lineNumbers: defaultLineNumber});
         }
+    }
+
+    // Monaco greys the line number of an empty last line. Grey the numbers of all the blank lines at the end of the
+    // program, as none of those lines is sent to the emulator.
+    greyUnsentLines() {
+        const lines = this.editor.getModel().getLinesContent();
+        const sent = lines.findLastIndex(line => line.trim() !== "") + 1;
+        this.unsentLines.set(
+            lines.slice(sent).map((line, i) => ({
+                range: {
+                    startLineNumber: sent + i + 1,
+                    startColumn: 1,
+                    endLineNumber: sent + i + 1,
+                    endColumn: 1,
+                },
+                options: {lineNumberClassName: "dimmed-line-number"},
+            })),
+        );
     }
 
     getBasicText() {
