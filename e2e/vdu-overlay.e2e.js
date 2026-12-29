@@ -663,6 +663,24 @@ test.describe("the legend's entries", () => {
             expect(problems).toEqual([]);
         });
 
+    test("keep their width however long the status line is", async ({page, baseURL}) => {
+        const problems = await open(page, baseURL, GraphicsProgram(), {});
+        await showOverlay(page);
+        for (const width of [1400, 1000, 390]) {
+            await page.setViewportSize({width, height: 900});
+            const [short, long] = await page.evaluate(() => {
+                const status = document.querySelector("#debugger .debug-status");
+                const item = document.querySelector("#debugger .debug-vdu-item");
+                return ["Running", "Running ".repeat(20)].map(text => {
+                    status.textContent = text;
+                    return item.getBoundingClientRect().width;
+                });
+            });
+            expect(short, `${width} wide`).toBe(long);
+        }
+        expect(problems).toEqual([]);
+    });
+
     test("says what a suffix means when it is hovered or read out", async ({page, baseURL}) => {
         const problems = await open(page, baseURL, OffScreenProgram, {});
         await showOverlay(page);

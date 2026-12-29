@@ -370,6 +370,8 @@ canvas.screen-overlay {
 
   .debug-vdu {
     display: grid;
+    // Below the options, or its width would change with the length of the status line beside them.
+    clear: right;
     // Cells as wide as the longest text a position, the text cursor or a default-range window can have, with its marker,
     // so a changing value never changes the layout.
     grid-template-columns: repeat(auto-fill, minmax(calc(var(--entry-chars) * 1ch + 2ch), 1fr));
