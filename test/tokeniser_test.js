@@ -1,7 +1,13 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
 import {findModel} from "jsbeeb";
-import {createTokenisers, lineFits, tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
+import {
+    createTokenisers,
+    fitsBasicV,
+    lineFits,
+    tokeniseBasicII,
+    tokeniserFor,
+} from "../src/tokeniser";
 import {BasicIIDialect, BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import {romBytes} from "../src/parser/lexer";
 import {readLines, tokeniseLines} from "../src/parser/highlight";
@@ -96,6 +102,18 @@ describe("Tokeniser", () => {
             }
         },
     );
+
+    it.each([
+        ["10 END\n32768 END", true],
+        ["10 END\n65279 END", true],
+        ["10 END\n65280 END", false],
+        ["10 END\n\n65280 END", false],
+        // Archimedes Live renumbers a program with a line that has no number.
+        ["PRINT\n65280 END", true],
+        ["", true],
+    ])("should say whether BASIC V can have the line numbers of %j", (text, fits) => {
+        expect(fitsBasicV(text)).toBe(fits);
+    });
 
     it("should judge whether a line fits by its length, not its number", () => {
         const tokeniser = {tokenise: tokeniseBasicII};
