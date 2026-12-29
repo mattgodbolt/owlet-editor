@@ -1,5 +1,7 @@
+// @vitest-environment node
 import {describe, expect, it} from "vitest";
-import {tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
+import {findModel} from "jsbeeb";
+import {createTokenisers, tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
 import {BasicIIDialect, BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import {romBytes} from "../src/parser/lexer";
 import {readLines, tokeniseLines} from "../src/parser/highlight";
@@ -55,10 +57,22 @@ describe("Tokeniser", () => {
 
     it("should lay a program out as BASIC stores it", () => {
         expect(hex(tokeniseBasicII("10 REM a\n\n300 END"))).toBe(
-            "0d 00 0a 08 20 f4 20 61 0d 01 2c 06 20 e0 0d ff",
+            "0d 00 0a 08 20 f4 20 61 0d 00 14 04 0d 01 2c 06 20 e0 0d ff",
         );
         expect(() => tokeniseBasicII(`10 REM ${"x".repeat(300)}`)).toThrow(/> 251/);
     });
+
+    it.each(["B", "Master"])(
+        "should keep the blank lines inside a program, but not those at its end, on a %s",
+        async machine => {
+            const tokeniser = tokeniserFor(await createTokenisers(), findModel(machine));
+            const bare = number => `0d 00 ${number} 04`;
+            expect(hex(tokeniser.tokenise("\n\nEND\n\n \n"))).toBe(
+                `${bare("0a")} ${bare("14")} 0d 00 1e 05 e0 0d ff`,
+            );
+            expect(hex(tokeniser.tokenise("\n \n"))).toBe("0d ff");
+        },
+    );
 });
 
 // COLOR, the US spelling of COLOUR, is read as it on the Model B where it starts a statement, is followed by an expression
@@ -171,7 +185,7 @@ describe("COLOR in an assembler block on a Model B", () => {
     });
 
     it("should carry the block past blank lines and lines of its own", () => {
-        expect(storedLines(tokeniseBasicII("10 [\n\n20 .l COLOR 1\n30 COLOR 1\n40 ]"))[2]).toBe(
+        expect(storedLines(tokeniseBasicII("10 [\n\n20 .l COLOR 1\n30 COLOR 1\n40 ]"))[3]).toBe(
             rom("COLOR 1"),
         );
     });
@@ -195,9 +209,9 @@ describe("COLOR in an assembler block on a Model B", () => {
         const highlighted = read.map(
             ({tokens}) => tokens.filter(t => t.kw?.keyword === "COLOR").length,
         );
-        const written = storedLines(tokeniseBasicII(program)).map(
-            bytes => bytes.split(" ").filter(byte => byte === "fb").length,
-        );
+        const written = storedLines(tokeniseBasicII(program))
+            .filter(bytes => bytes)
+            .map(bytes => bytes.split(" ").filter(byte => byte === "fb").length);
         expect(written).toEqual(highlighted);
     });
 });

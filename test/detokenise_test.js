@@ -197,7 +197,8 @@ describe("Shrink and empty lines", () => {
         ['\nP."A"', '\n\xf1"A"'],
         ['P."A"\n\n\n', '\xf1"A"\n\n\n'],
         ['P."A"\n\n100P."B"\n\nP."C"', '\xf1"A"\n\n100\xf1"B"\n\n\xf1"C"'],
-        ["10\n\n30", "10\n\n30"],
+        ["10\n\n30", "\n\n30"],
+        ['P."A"\n20\n\n', '\xf1"A"\n20\n\n'],
         ["", ""],
     ])("should shrink %j to %j", (source, shrunk) => {
         assert.strictEqual(shrink(source), shrunk);

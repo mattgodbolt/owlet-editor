@@ -127,7 +127,8 @@ describe("programStatements", () => {
                         .map(line => line.trimStart())
                         .join("\n"),
                 );
-                for (const {number, bytes} of memoryLines(tokenised))
+                // A blank line is in memory, but has no statement to find.
+                for (const {number, bytes} of memoryLines(tokenised).filter(l => l.bytes.length))
                     expect(
                         statementAt(program, {number, bytes, offset: 0}),
                         `${machine} ${number}`,

@@ -181,8 +181,7 @@ class PartialHandler extends StringHandler {
     }
 }
 
-// `source` is the text that was tokenised: its empty lines have no tokenised line, but still count towards the implicit
-// line numbers.
+// `source` is the text that was tokenised: the blank lines at its end have no tokenised line.
 export function partialDetokenise(rawText, dialect, source) {
     const lines = [];
     forEachBasicLine(rawText, (lineNum, line) => {
@@ -190,22 +189,21 @@ export function partialDetokenise(rawText, dialect, source) {
         detokeniseLine(line, handler, dialect);
         lines.push({num: lineNum, line: handler.output});
     });
-    let next = 0;
     return source
         .split("\n")
-        .map((text, i) =>
-            text && next < lines.length
-                ? addLineNo(ImplicitLineNumberStep * (i + 1), lines[next++])
+        .map((_, i) =>
+            i < lines.length
+                ? addLineNo(ImplicitLineNumberStep * (i + 1), lines[i], i === lines.length - 1)
                 : "",
         )
         .join("\n");
 }
 
-function addLineNo(lineno, x) {
+function addLineNo(lineno, x, isLast) {
     const code = x.line.trimStart();
     // Omit the line number if it is the same as the implicit line number since we want to avoid "Shrink" making a
-    // program with a mixture of implicit and explicit line numbers larger. A line that is only a number has to keep
-    // it, or it would become an empty line, which is no line at all.
-    if (lineno === x.num && code) return code;
+    // program with a mixture of implicit and explicit line numbers larger. A last line that is only a number has to keep
+    // it, or it would become a blank line at the end, which is not part of the program.
+    if (lineno === x.num && (code || !isLast)) return code;
     return `${x.num}${x.line}`;
 }

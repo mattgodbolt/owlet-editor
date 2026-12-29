@@ -17,7 +17,7 @@ import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
 import {owletText} from "./tokens";
-import {createTokenisers, tokeniserFor} from "./tokeniser";
+import {createTokenisers, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
 import "./owlet-editor.less";
 import {
@@ -492,7 +492,7 @@ export class OwletEditor {
     // program, as none of those lines is sent to the emulator.
     greyUnsentLines() {
         const lines = this.editor.getModel().getLinesContent();
-        const sent = lines.findLastIndex(line => line.trim() !== "") + 1;
+        const sent = programLineCount(lines);
         this.unsentLines.set(
             lines.slice(sent).map((line, i) => ({
                 range: {

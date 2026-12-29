@@ -1,7 +1,7 @@
 import {MarkerSeverity} from "monaco-editor/editor/editor.api";
 import {LimitKeyword} from "./parser/dialect";
 import {lineNumberTokens} from "./renumber";
-import {ImplicitLineNumberStep} from "./tokeniser";
+import {ImplicitLineNumberStep, programLineCount} from "./tokeniser";
 
 const MaxLineNumber = 32767;
 // THEN and ELSE give Syntax error for a number above MaxLineNumber, where the others look it up and say No such line.
@@ -36,12 +36,16 @@ export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
     const markers = [];
     const existing = new Set();
     let ended = false;
-    lines.forEach((line, index) => {
+    lines.slice(0, programLineCount(lines)).forEach((line, index) => {
         const content = line.trim();
-        if (content === "") return;
         const lineNumber = index + 1;
         const own = ownNumbers.get(lineNumber);
         const number = own ? own.target : lineNumber * ImplicitLineNumberStep;
+        // A blank line can be referred to, but has nothing to mark: the next line with something on it is marked.
+        if (content === "") {
+            if (!ended && number <= MaxLineNumber) existing.add(number);
+            return;
+        }
         if (number > MaxLineNumber) {
             if (own) {
                 markers.push(
