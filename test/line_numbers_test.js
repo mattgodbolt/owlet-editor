@@ -102,8 +102,12 @@ describe("Line number markers", () => {
     it("should number the lines without a number by their place, blank lines included", () => {
         const cases = [
             ["PRINT\nGOTO 10\nGOTO 20\nGOTO 50", [Missing(50)]],
-            ["GOTO 20\n\nGOTO 30", [Missing(20)]],
-            ["GOTO 20\n \nGOTO 30", [Missing(20)]],
+            ["GOTO 20\n\nGOTO 30", []],
+            ["GOTO 20\n \nGOTO 30", []],
+            ["GOTO 20\n", [Missing(20)]],
+            ["GOTO 30\n\n \n", [Missing(30)]],
+            // A blank line numbered above 32767 ends the program, so a line after it is not there to be found.
+            [`5 GOTO 6\n${"\n".repeat(3276)}6 END`, [Missing(6)]],
             ["10 GOTO 40\nGOTO 40\nGOTO 30", [Missing(40), Missing(40)]],
             ["GOTO 20\n100 PRINT", [Missing(20)]],
             ["GOTO 100\n100 PRINT", []],

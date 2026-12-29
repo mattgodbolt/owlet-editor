@@ -8,6 +8,18 @@ const NonAscii = /[\u0080-\uffff]/;
 /** The step between the numbers the tokenisers give lines that have none, each the line's place in the text times it. */
 export const ImplicitLineNumberStep = 10;
 
+/** How many of the lines are the program's: all of them, blank ones included, up to the last that is not blank. */
+export const programLineCount = lines => lines.findLastIndex(line => line.trim() !== "") + 1;
+
+// The text with each blank line of the program given its number, or a tokeniser would leave it out.
+function numberBlankLines(text) {
+    const lines = text.split("\n");
+    return lines
+        .slice(0, programLineCount(lines))
+        .map((line, i) => (line.trim() ? line : `${ImplicitLineNumberStep * (i + 1)}`))
+        .join("\n");
+}
+
 // jsbeeb's tokeniser runs the Master's BASIC IV ROM, so a Model B's program is tokenised by the parser's BASIC II
 // lexer, which lexfuzz checks against the B's own ROM, and the highlighter's reading of COLOR.
 export function tokeniseBasicII(text) {
@@ -16,7 +28,9 @@ export function tokeniseBasicII(text) {
 
 function tokeniseAs(text, dialect) {
     let result = "";
-    const lines = text.split("\n").map(line => line.match(/^([0-9]+)?(.*)/));
+    const lines = numberBlankLines(text)
+        .split("\n")
+        .map(line => line.match(/^([0-9]+)?(.*)/));
     const lineTokens = tokeniseLines(
         lines.map(([, , rest]) => rest),
         dialect,
@@ -41,7 +55,9 @@ export async function createTokenisers() {
     // the line number after a GOTO token as digits. Text with tokens in it, as "Shrink" leaves it, needs the lexer.
     const master = {
         tokenise: text =>
-            NonAscii.test(text) ? tokeniseAs(text, BasicIVDialect) : rom.tokenise(text),
+            NonAscii.test(text)
+                ? tokeniseAs(text, BasicIVDialect)
+                : rom.tokenise(numberBlankLines(text)),
     };
     return {master, b: {tokenise: tokeniseBasicII}};
 }
