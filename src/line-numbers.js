@@ -36,6 +36,7 @@ export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
     const markers = [];
     const existing = new Set();
     let ended = false;
+    let endMarked = false;
     lines.slice(0, programLineCount(lines)).forEach((line, index) => {
         const content = line.trim();
         const lineNumber = index + 1;
@@ -43,7 +44,8 @@ export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
         const number = own ? own.target : lineNumber * ImplicitLineNumberStep;
         // A blank line can be referred to, but has nothing to mark: the next line with something on it is marked.
         if (content === "") {
-            if (!ended && number <= MaxLineNumber) existing.add(number);
+            if (number > MaxLineNumber) ended = true;
+            else if (!ended) existing.add(number);
             return;
         }
         if (number > MaxLineNumber) {
@@ -56,7 +58,7 @@ export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
                         `Line number ${number} is too big: ${tooBig}, and the program ends at the first line that has one (BASIC: Syntax error if typed in)`,
                     ),
                 );
-            } else if (!ended) {
+            } else if (!endMarked) {
                 const start = line.length - line.trimStart().length + 1;
                 markers.push(
                     marker(
@@ -67,7 +69,7 @@ export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
                     ),
                 );
             }
-            ended = true;
+            ended = endMarked = true;
         } else if (!ended) {
             existing.add(number);
         }
