@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {describe, expect, it} from "vitest";
 import {findModel} from "jsbeeb";
-import {createTokenisers, tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
+import {createTokenisers, lineFits, tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
 import {BasicIIDialect, BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import {romBytes} from "../src/parser/lexer";
 import {readLines, tokeniseLines} from "../src/parser/highlight";
@@ -73,6 +73,38 @@ describe("Tokeniser", () => {
             expect(hex(tokeniser.tokenise("\n \n"))).toBe("0d ff");
         },
     );
+
+    it.each(["B", "Master"])(
+        "should refuse a program with a line numbered above 32767 on a %s",
+        async machine => {
+            const tokeniser = tokeniserFor(await createTokenisers(), findModel(machine));
+            const cases = [
+                ["10 PRINT\n32767 END", null],
+                ["10 PRINT\n32768 END\n20 END", 32768],
+                ["10 PRINT\n32768", 32768],
+                ["99999999999 END", 99999999999],
+                // \xf1 is a PRINT token, which the Master's ROM is not given.
+                ["32768 \xf1", 32768],
+                [`${"\n".repeat(3275)}END\n\n`, null],
+                [`${"\n".repeat(3276)}END`, 32770],
+                [`${"\n".repeat(3277)}10 END`, 32770],
+            ];
+            for (const [text, tooHigh] of cases) {
+                const tokenise = () => tokeniser.tokenise(text);
+                if (tooHigh === null) expect(tokenise).not.toThrow();
+                else expect(tokenise).toThrow(`Line number ${tooHigh} is above 32767`);
+            }
+        },
+    );
+
+    it("should judge whether a line fits by its length, not its number", () => {
+        const tokeniser = {tokenise: tokeniseBasicII};
+        const longest = "x".repeat(251);
+        for (const number of ["", "10", "40000", " 40000"]) {
+            expect(lineFits(tokeniser, `${number}${longest}`)).toBe(true);
+            expect(lineFits(tokeniser, `${number}${longest}x`)).toBe(false);
+        }
+    });
 });
 
 // COLOR, the US spelling of COLOUR, is read as it on the Model B where it starts a statement, is followed by an expression

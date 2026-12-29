@@ -10,9 +10,9 @@ const Wraps = (target, means) =>
     `Line number ${target} is too big: BASIC keeps only the bottom 16 bits of it, so it means ${means}`;
 const TooBig = target => `Line number ${target} is too big (BASIC: Too big)`;
 const ExplicitTooBig = number =>
-    `Line number ${number} is too big: BASIC cannot have line numbers above 32767, and the program ends at the first line that has one (BASIC: Syntax error if typed in)`;
+    `Line number ${number} is too big: BASIC cannot have line numbers above 32767, so the program will not run (BASIC: Syntax error if typed in)`;
 const ImplicitTooBig = number =>
-    `This line would be numbered ${number}: BASIC cannot have line numbers above 32767, so the program ends before it and BASIC will never run it`;
+    `This line would be numbered ${number}: BASIC cannot have line numbers above 32767, so the program will not run`;
 
 // The line, columns and message of each marker.
 function problems(text, cursorLine) {
@@ -106,8 +106,8 @@ describe("Line number markers", () => {
             ["GOTO 20\n \nGOTO 30", []],
             ["GOTO 20\n", [Missing(20)]],
             ["GOTO 30\n\n \n", [Missing(30)]],
-            // A blank line numbered above 32767 ends the program, so a line after it is not there to be found.
-            [`5 GOTO 6\n${"\n".repeat(3276)}6 END`, [Missing(6)]],
+            [`5 GOTO 6\n${"\n".repeat(3275)}6 END`, []],
+            [`5 GOTO 6\n${"\n".repeat(3276)}6 END`, [ImplicitTooBig(32770)]],
             ["10 GOTO 40\nGOTO 40\nGOTO 30", [Missing(40), Missing(40)]],
             ["GOTO 20\n100 PRINT", [Missing(20)]],
             ["GOTO 100\n100 PRINT", []],
@@ -180,11 +180,8 @@ describe("Line number markers", () => {
         expect(messages(lines.join("\n"))).toHaveLength(1);
     });
 
-    it("should treat lines after the first above 32767 as not there", () => {
-        expect(messages("10 GOTO 20\n40000 PRINT\n20 END")).toEqual([
-            Missing(20),
-            ExplicitTooBig(40000),
-        ]);
+    it("should still find a line after one above 32767", () => {
+        expect(messages("10 GOTO 20\n40000 PRINT\n20 END")).toEqual([ExplicitTooBig(40000)]);
     });
 
     it("should not mark a missing line on the line the cursor is on", () => {

@@ -17,7 +17,7 @@ import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
 import {owletText} from "./tokens";
-import {createTokenisers, programLineCount, tokeniserFor} from "./tokeniser";
+import {createTokenisers, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
 import "./owlet-editor.less";
 import {
@@ -537,12 +537,10 @@ export class OwletEditor {
         if (tokenised) {
             this.emulator.runProgram(tokenised);
         } else {
-            // Try and find the lines that we couldn't tokenise.
+            // Try and find the lines that are too long. The line number markers show any numbered too high.
             const numLines = this.editor.getModel().getLineCount();
             for (let lineNum = 1; lineNum <= numLines; ++lineNum) {
-                try {
-                    this.tokeniser.tokenise(this.editor.getModel().getLineContent(lineNum));
-                } catch (e) {
+                if (!lineFits(this.tokeniser, this.editor.getModel().getLineContent(lineNum))) {
                     markers.push({
                         severity: MarkerSeverity.Error,
                         message: "Unable to tokenise line - too many characters?",
@@ -627,15 +625,7 @@ export class OwletEditor {
 
     expandCode() {
         // The tokeniser is created asynchronously at startup; until it exists nothing can be judged, so expand as before.
-        const fits = line => {
-            if (!this.tokeniser) return true;
-            try {
-                this.tokeniser.tokenise(line);
-                return true;
-            } catch (e) {
-                return false;
-            }
-        };
+        const fits = line => !this.tokeniser || lineFits(this.tokeniser, line);
         this.updateEditorText(expandCode(this.getBasicText(), this.dialect, fits), "expand code");
     }
 

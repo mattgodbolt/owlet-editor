@@ -1,9 +1,8 @@
 import {MarkerSeverity} from "monaco-editor/editor/editor.api";
 import {LimitKeyword} from "./parser/dialect";
 import {lineNumberTokens} from "./renumber";
-import {ImplicitLineNumberStep, programLineCount} from "./tokeniser";
+import {ImplicitLineNumberStep, MaxLineNumber, programLineCount} from "./tokeniser";
 
-const MaxLineNumber = 32767;
 // THEN and ELSE give Syntax error for a number above MaxLineNumber, where the others look it up and say No such line.
 const SyntaxErrorAbove = new Set(["THEN", "ELSE"]);
 // Verified on the BBC BASIC II and Master ROMs: GOTO, GOSUB, RESTORE and TRACE keep the bottom 16 bits of a number up to
@@ -24,7 +23,7 @@ function marker(lineNumber, startColumn, endColumn, message) {
     };
 }
 
-// The markers for line numbers that cannot be right: those above 32767, which end the program where they are, and
+// The markers for line numbers that cannot be right: those above 32767, which stop the program running, and
 // references to lines the program does not have. The line the cursor (`cursorLine`) is on is still being typed, so a
 // reference on it is not marked as missing.
 export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
@@ -35,43 +34,34 @@ export function getLineNumberMarkers(text, dialect, cursorLine = 0) {
     );
     const markers = [];
     const existing = new Set();
-    let ended = false;
-    let endMarked = false;
+    let implicitMarked = false;
     lines.slice(0, programLineCount(lines)).forEach((line, index) => {
         const content = line.trim();
         const lineNumber = index + 1;
         const own = ownNumbers.get(lineNumber);
         const number = own ? own.target : lineNumber * ImplicitLineNumberStep;
-        // A blank line can be referred to, but has nothing to mark: the next line with something on it is marked.
-        if (content === "") {
-            if (number > MaxLineNumber) ended = true;
-            else if (!ended) existing.add(number);
-            return;
-        }
-        if (number > MaxLineNumber) {
-            if (own) {
-                markers.push(
-                    marker(
-                        lineNumber,
-                        own.startColumn,
-                        own.endColumn,
-                        `Line number ${number} is too big: ${tooBig}, and the program ends at the first line that has one (BASIC: Syntax error if typed in)`,
-                    ),
-                );
-            } else if (!endMarked) {
-                const start = line.length - line.trimStart().length + 1;
-                markers.push(
-                    marker(
-                        lineNumber,
-                        start,
-                        start + content.length,
-                        `This line would be numbered ${number}: ${tooBig}, so the program ends before it and BASIC will never run it`,
-                    ),
-                );
-            }
-            ended = endMarked = true;
-        } else if (!ended) {
+        if (number <= MaxLineNumber) {
             existing.add(number);
+        } else if (own) {
+            markers.push(
+                marker(
+                    lineNumber,
+                    own.startColumn,
+                    own.endColumn,
+                    `Line number ${number} is too big: ${tooBig}, so the program will not run (BASIC: Syntax error if typed in)`,
+                ),
+            );
+        } else if (!implicitMarked) {
+            implicitMarked = true;
+            const start = line.length - line.trimStart().length + 1;
+            markers.push(
+                marker(
+                    lineNumber,
+                    start,
+                    start + content.length,
+                    `This line would be numbered ${number}: ${tooBig}, so the program will not run`,
+                ),
+            );
         }
     });
     for (const {lineNumber, startColumn, endColumn, target, own, keyword} of tokens) {

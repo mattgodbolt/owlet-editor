@@ -3,6 +3,8 @@ import {BasicIVDialect, ModelBDialect} from "./parser/dialect";
 import {romBytes} from "./parser/lexer";
 import {tokeniseLines} from "./parser/highlight";
 
+/** The highest line number BASIC can have. */
+export const MaxLineNumber = 32767;
 const MaxTokenisedLength = 251;
 const NonAscii = /[\u0080-\uffff]/;
 /** The step between the numbers the tokenisers give lines that have none, each the line's place in the text times it. */
@@ -11,12 +13,19 @@ export const ImplicitLineNumberStep = 10;
 /** How many of the lines are the program's: all of them, blank ones included, up to the last that is not blank. */
 export const programLineCount = lines => lines.findLastIndex(line => line.trim() !== "") + 1;
 
-// The text with each blank line of the program given its number, or a tokeniser would leave it out.
+// The text with each blank line of the program given its number, or a tokeniser would leave it out. Throws if a line's
+// number is above MaxLineNumber, as BASIC would take that line for the end of the program.
 function numberBlankLines(text) {
     const lines = text.split("\n");
     return lines
         .slice(0, programLineCount(lines))
-        .map((line, i) => (line.trim() ? line : `${ImplicitLineNumberStep * (i + 1)}`))
+        .map((line, i) => {
+            const own = line.match(/^[0-9]+/);
+            const number = own ? parseInt(own[0]) : ImplicitLineNumberStep * (i + 1);
+            if (number > MaxLineNumber)
+                throw new Error(`Line number ${number} is above ${MaxLineNumber}`);
+            return line.trim() ? line : `${number}`;
+        })
         .join("\n");
 }
 
@@ -60,6 +69,16 @@ export async function createTokenisers() {
                 : rom.tokenise(numberBlankLines(text)),
     };
     return {master, b: {tokenise: tokeniseBasicII}};
+}
+
+/** Whether a line on its own is short enough to tokenise, whatever its line number. */
+export function lineFits(tokeniser, line) {
+    try {
+        tokeniser.tokenise(line.replace(/^\s*[0-9]*/, ""));
+        return true;
+    } catch (e) {
+        return false;
+    }
 }
 
 /** The tokeniser of the BASIC that the model runs. */
