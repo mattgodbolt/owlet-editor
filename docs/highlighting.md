@@ -88,8 +88,7 @@ text alone, apart from the statement being typed (below).
   naming just the mnemonic. Suggested by Olly Betts on #291 and #311.
 - **Line number markers**: after the same delay, an error squiggle on a `GOTO`, `GOSUB`, `THEN`,
   `ELSE` (and so `ON ... GOTO` lists) or `RESTORE` that names a line the program does not have (BASIC's `No such line`),
-  and on any line number above 32767, which BASIC cannot have: the program ends at the first such line, so BASIC never
-  runs it. That includes a line without a number that the editor would number above 32767, in a program of over
+  and on any line number above 32767, which BASIC cannot have: a program with such a line does not run. That includes a line without a number that the editor would number above 32767, in a program of over
   3276 lines. A `GOTO`, `GOSUB`, `RESTORE` or `TRACE` number of 65536 or more is marked too: the ROM keeps only its
   bottom 16 bits (`TRACE 65536` is `TRACE 0`) and says `Too big` from 2147483648. `THEN` and `ELSE` say `Syntax error`
   above 32767. `LIST`, `DELETE`, `AUTO` and `RENUMBER` are not marked, and a `TRACE` is not marked as missing, as
