@@ -5,6 +5,8 @@ import {tokeniseLines} from "./parser/highlight";
 
 /** The highest line number BASIC can have. */
 export const MaxLineNumber = 32767;
+// The Archimedes' BASIC V takes only a line number whose top byte is &FF for the end of the program.
+const MaxBasicVLineNumber = 0xfeff;
 const MaxTokenisedLength = 251;
 const NonAscii = /[\u0080-\uffff]/;
 /** The step between the numbers the tokenisers give lines that have none, each the line's place in the text times it. */
@@ -79,6 +81,17 @@ export function lineFits(tokeniser, line) {
     } catch (e) {
         return false;
     }
+}
+
+/**
+ * Whether BASIC V can have the line numbers Archimedes Live gives the program: its own if every line has one, blank
+ * lines aside, or else 10, 20, 30 and so on.
+ */
+export function fitsBasicV(text) {
+    const lines = text.split("\n").filter(line => line.trim());
+    const own = lines.map(line => parseInt(line.match(/^[0-9]+/)?.[0]));
+    const numbers = own.some(isNaN) ? lines.map((_, i) => ImplicitLineNumberStep * (i + 1)) : own;
+    return numbers.every(number => number <= MaxBasicVLineNumber);
 }
 
 /** The tokeniser of the BASIC that the model runs. */

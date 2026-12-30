@@ -17,7 +17,7 @@ import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
 import {owletText} from "./tokens";
-import {createTokenisers, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
+import {createTokenisers, fitsBasicV, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
 import "./owlet-editor.less";
 import {
@@ -734,6 +734,28 @@ export class OwletEditor {
         window.open(`https://bbcmic.ro/tape/index.html?DATA=${uef}`, "_new");
     }
 
+    /** Opens the program in the BBC Micro emulator at `site`, or marks its lines that stop it if BASIC cannot hold it. */
+    openInEmulator(site) {
+        if (this.tryGetTokenisedText()) {
+            const gxr = this.emulator.hasGxr ? "&rom=gxr.rom" : "";
+            const program = encodeURIComponent(this.getBasicText());
+            window.open(
+                `${site}?embedBasic=${program}${gxr}${modelQuery(this.emulator.machine)}`,
+                "_blank",
+            );
+        } else {
+            this.updateProgram();
+        }
+        this.closeModal();
+    }
+
+    openInArchimedes() {
+        const program = this.getBasicText();
+        if (fitsBasicV(program))
+            window.open(`https://archi.medes.live/#basic=${encodeURIComponent(program)}`, "_blank");
+        this.closeModal();
+    }
+
     async initialise(initialState) {
         await this.emulator.initialise();
 
@@ -762,33 +784,9 @@ export class OwletEditor {
             copyPrinter: () => this.printerTab.copy(),
             clearPrinter: () => this.emulator.clearPrinter(),
 
-            virtualbeeb: () => {
-                const gxr = this.emulator.hasGxr ? "&rom=gxr.rom" : "";
-                window.open(
-                    `https://virtual.bbcmic.ro/?embedBasic=${encodeURIComponent(
-                        this.getBasicText(),
-                    )}${gxr}${modelQuery(this.emulator.machine)}`,
-                    "_blank",
-                );
-                this.closeModal();
-            },
-            jsbeeb: () => {
-                const gxr = this.emulator.hasGxr ? "&rom=gxr.rom" : "";
-                window.open(
-                    `https://bbc.xania.org/?embedBasic=${encodeURIComponent(
-                        this.getBasicText(),
-                    )}${gxr}${modelQuery(this.emulator.machine)}`,
-                    "_blank",
-                );
-                this.closeModal();
-            },
-            archimedes: () => {
-                window.open(
-                    `https://archi.medes.live/#basic=${encodeURIComponent(this.getBasicText())}`,
-                    "_blank",
-                );
-                this.closeModal();
-            },
+            virtualbeeb: () => this.openInEmulator("https://virtual.bbcmic.ro/"),
+            jsbeeb: () => this.openInEmulator("https://bbc.xania.org/"),
+            archimedes: () => this.openInArchimedes(),
             rocket: () => this.rocket(),
             sound: () => this.toggleSound(),
             debug: () => this.basicDebugger.toggle(),

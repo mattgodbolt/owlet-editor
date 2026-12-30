@@ -23,7 +23,8 @@ and it runs on an emulated BBC Micro beside it.
 The Share dialog also opens the program in [Archimedes Live](https://archi.medes.live/), which runs BBC BASIC V on
 emulated Acorn Archimedes machines. A program whose lines all have numbers is used as it is. One that mixes numbered
 and unnumbered lines is renumbered (as 10, 20, 30 and so on, with `GOTO` targets updated), so its line numbers there can
-differ from the editor's.
+differ from the editor's. BASIC V allows line numbers up to 65279, so a program with one
+above 32767 still opens there, though it won't run in Owlet or open in the BBC Micro emulators.
 
 ### Links that ask for sound
 
