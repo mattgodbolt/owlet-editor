@@ -1,0 +1,55 @@
+import {expect, test} from "@playwright/test";
+import {Buffer} from "node:buffer";
+
+const lines = page => page.locator(".monaco-editor .view-line");
+const saved = Buffer.from('\r\x00\x0a\x0b \xf1 "HI"\r\xff', "latin1");
+
+async function drop(page, name, contents) {
+    const dataTransfer = await page.evaluateHandle(
+        ([name, contents]) => {
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([new Uint8Array(contents)], name));
+            return transfer;
+        },
+        [name, [...contents]],
+    );
+    for (const type of ["dragenter", "dragover", "drop"])
+        await page.locator("#editor .view-lines").dispatchEvent(type, {dataTransfer});
+}
+
+test.describe("Loading a file", () => {
+    test.beforeEach(async ({page, baseURL}) => {
+        await page.route(
+            url => url.origin !== new URL(baseURL).origin,
+            route => route.fulfill({status: 204, body: ""}),
+        );
+        await page.goto(`/#${encodeURIComponent(JSON.stringify({v: 1, program: "REM OLD"}))}`);
+        await expect(lines(page)).toHaveText(["REM OLD"]);
+    });
+
+    test("with the Load button, and Ctrl+Z brings back what was there", async ({page}) => {
+        const chooser = page.waitForEvent("filechooser");
+        await page.getByRole("button", {name: "Load a program from a file"}).click();
+        await (
+            await chooser
+        ).setFiles({name: "MYPROG", mimeType: "application/octet-stream", buffer: saved});
+        await expect(lines(page)).toHaveText(['10 PRINT "HI"']);
+        await page.keyboard.press("Control+Z");
+        await expect(lines(page)).toHaveText(["REM OLD"]);
+    });
+
+    test("by dropping it on the page", async ({page}) => {
+        const url = page.url();
+        await drop(page, "prog.bas", Buffer.from("CLS\nEND\n"));
+        await expect(lines(page)).toHaveText(["CLS", "END"]);
+        expect(page.url()).toBe(url);
+    });
+
+    test("says why a file cannot be loaded, and keeps the program", async ({page}) => {
+        await drop(page, "owl.png", Buffer.from([0x89, 0x50, 0, 0]));
+        await expect(page.locator(".monaco-editor .monaco-editor-overlaymessage")).toContainText(
+            "Could not load owl.png",
+        );
+        await expect(lines(page)).toHaveText(["REM OLD"]);
+    });
+});

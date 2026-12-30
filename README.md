@@ -93,6 +93,12 @@ dialog shows the bytes and the text, and picks out each &0A and &0D, which can b
 can be changed to avoid them. On the Master 128 it can also read shadow RAM, where the screen is in a shadow mode. More
 in [docs/debugger.md](docs/debugger.md#save-memory-copying-bytes-into-a-program).
 
+### Loading a file
+
+The Load button, or dropping a file on the page, replaces the program with the file's, and Ctrl+Z brings the old one
+back. The file can be BASIC as text, or tokenised as `SAVE "MYPROG"` writes it (from a disc image, say, you need to
+extract the file first). Tokens are listed as the BASIC of the chosen machine reads them.
+
 ### Disc export
 
 The Disc button in the Share dialog downloads `owletExport.ssd`, a DFS disc with the program as `PROGRAM`, a `!BOOT`

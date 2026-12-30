@@ -16,6 +16,7 @@ import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
+import {acceptDroppedFiles, programFromFile} from "./load-file";
 import {owletText} from "./tokens";
 import {createTokenisers, fitsBasicV, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
@@ -474,6 +475,27 @@ export class OwletEditor {
         }
     }
 
+    /** Replaces the program with the one in `file`, which Ctrl+Z undoes. */
+    async loadFile(file) {
+        let program, problem;
+        try {
+            program = programFromFile(new Uint8Array(await file.arrayBuffer()), this.dialect);
+        } catch (e) {
+            problem = `Could not load ${file.name}: ${e.message}.`;
+        }
+        if (program) {
+            this.updateEditorText(program.text, "load file");
+            this.editor.setPosition({lineNumber: 1, column: 1});
+            this.editor.revealLine(1);
+        }
+        this.editor.focus();
+        const message = problem ?? program.note;
+        if (message)
+            this.editor
+                .getContribution("editor.contrib.messageController")
+                .showMessage(message, this.editor.getPosition());
+    }
+
     run() {
         this.updateProgram();
         this.emulator.pause();
@@ -770,6 +792,7 @@ export class OwletEditor {
         const actions = {
             run: () => this.run(),
             new: () => this.updateEditorText("", "new"),
+            load: () => $("#load-file").trigger("click"),
             tokenise: () => this.tokenise(),
             abbreviate: () => this.abbreviateCode(),
             expand: () => this.expandCode(),
@@ -820,6 +843,17 @@ export class OwletEditor {
         for (const choice of Object.keys(Choices))
             $("<option>").val(choice).text(labelOf(choice)).appendTo($machine);
         $machine.change(() => this.chooseMachine($machine.val()));
+
+        $("#load-file").change(event => {
+            const [file] = event.target.files;
+            // So that choosing the same file again loads it again.
+            event.target.value = "";
+            if (file) this.loadFile(file);
+        });
+        acceptDroppedFiles(file => {
+            // A dialog is in front of the editor.
+            if (!document.querySelector("dialog[open]")) this.loadFile(file);
+        });
 
         createVduReference($("#reference")[0]);
 
