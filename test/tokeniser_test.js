@@ -115,6 +115,12 @@ describe("Tokeniser", () => {
         expect(fitsBasicV(text)).toBe(fits);
     });
 
+    it("should count the lines of a program Archimedes Live renumbers, but not the blank ones", () => {
+        const program = lines => `${"P.\n\n".repeat(lines - 1)}10 END`;
+        expect(fitsBasicV(program(6527))).toBe(true);
+        expect(fitsBasicV(program(6528))).toBe(false);
+    });
+
     it("should judge whether a line fits by its length, not its number", () => {
         const tokeniser = {tokenise: tokeniseBasicII};
         const longest = "x".repeat(251);

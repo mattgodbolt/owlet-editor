@@ -85,14 +85,13 @@ export function lineFits(tokeniser, line) {
 
 /**
  * Whether BASIC V can have the line numbers Archimedes Live gives the program: its own if every line has one, blank
- * lines aside, or else new ones.
+ * lines aside, or else 10, 20, 30 and so on.
  */
 export function fitsBasicV(text) {
-    const numbers = text
-        .split("\n")
-        .filter(line => line.trim())
-        .map(line => line.match(/^[0-9]+/));
-    return numbers.includes(null) || numbers.every(([own]) => parseInt(own) <= MaxBasicVLineNumber);
+    const lines = text.split("\n").filter(line => line.trim());
+    const own = lines.map(line => parseInt(line.match(/^[0-9]+/)?.[0]));
+    const numbers = own.some(isNaN) ? lines.map((_, i) => ImplicitLineNumberStep * (i + 1)) : own;
+    return numbers.every(number => number <= MaxBasicVLineNumber);
 }
 
 /** The tokeniser of the BASIC that the model runs. */
