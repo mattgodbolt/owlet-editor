@@ -106,6 +106,7 @@ export class OwletEditor {
             build.url ? $("<a>").attr("href", build.url).text(build.label) : build.label,
         );
         this.tokenisers = null;
+        this.fileLoads = 0;
         this.onChangeHandler = onChangeHandler;
         this.onMachineChangeHandler = onMachineChangeHandler;
 
@@ -477,12 +478,15 @@ export class OwletEditor {
 
     /** Replaces the program with the one in `file`, which Ctrl+Z undoes. */
     async loadFile(file) {
+        // A file slow to read, as from a network share, must not replace one chosen after it.
+        const load = ++this.fileLoads;
         let program, problem;
         try {
             program = await programFromFile(file, this.dialect);
         } catch (e) {
             problem = `Could not load ${file.name}: ${e.message}.`;
         }
+        if (load !== this.fileLoads) return;
         if (program) {
             this.updateEditorText(program.text, "load file");
             this.editor.setPosition({lineNumber: 1, column: 1});

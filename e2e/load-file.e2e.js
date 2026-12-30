@@ -45,6 +45,25 @@ test.describe("Loading a file", () => {
         expect(page.url()).toBe(url);
     });
 
+    test("keeps the last file chosen when an earlier one is slow to read", async ({page}) => {
+        await page.evaluate(() => {
+            const read = Blob.prototype.arrayBuffer;
+            Blob.prototype.arrayBuffer = async function () {
+                if (this.name === "slow") {
+                    await new Promise(resolve => (window.finishSlowRead = resolve));
+                    window.slowReadDone = true;
+                }
+                return read.call(this);
+            };
+        });
+        await drop(page, "slow", Buffer.from("REM SLOW"));
+        await drop(page, "quick", Buffer.from("REM QUICK"));
+        await expect(lines(page)).toHaveText(["REM QUICK"]);
+        await page.evaluate(() => window.finishSlowRead());
+        await page.waitForFunction(() => window.slowReadDone);
+        await expect(lines(page)).toHaveText(["REM QUICK"]);
+    });
+
     test("says why a file cannot be loaded, and keeps the program", async ({page}) => {
         await drop(page, "owl.png", Buffer.from([0x89, 0x50, 0, 0]));
         await expect(page.locator(".monaco-editor .monaco-editor-overlaymessage")).toContainText(
