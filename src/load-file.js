@@ -1,4 +1,4 @@
-import {byteChar, owletText} from "./tokens.js";
+import {owletChar, owletText} from "./tokens.js";
 import {detokenise} from "./detokenise.js";
 
 // Far more than any machine here can hold, but not enough to hang the editor.
@@ -28,7 +28,9 @@ function tokenisedProgram(bytes) {
 }
 
 function listing({number, body}, dialect) {
-    const code = detokenise(Array.from(body, byteChar).join(""), dialect);
+    // A line can hold &0A, which must not end it here.
+    const text = Array.from(body, byte => owletChar(byte, {dataNewline: true})).join("");
+    const code = detokenise(text, dialect);
     // A digit here would be read as more of the line number.
     return /^[0-9]/.test(code) ? `${number} ${code}` : `${number}${code}`;
 }
@@ -48,8 +50,10 @@ function textProgram(bytes) {
 }
 
 /** The editor's text for the file's bytes, tokenised or plain, and a note of anything in the file that was left out. */
-export function programFromFile(bytes, dialect) {
-    if (bytes.length > MaxFileBytes) throw new Error("it is too big to be a BASIC program");
+export async function programFromFile(file, dialect) {
+    // Before reading it, which for a big enough file would take the tab down.
+    if (file.size > MaxFileBytes) throw new Error("it is too big to be a BASIC program");
+    const bytes = new Uint8Array(await file.arrayBuffer());
     const tokenised = tokenisedProgram(bytes);
     if (!tokenised) return {text: textProgram(bytes)};
     const {lines, extra} = tokenised;

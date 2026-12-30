@@ -479,7 +479,7 @@ export class OwletEditor {
     async loadFile(file) {
         let program, problem;
         try {
-            program = programFromFile(new Uint8Array(await file.arrayBuffer()), this.dialect);
+            program = await programFromFile(file, this.dialect);
         } catch (e) {
             problem = `Could not load ${file.name}: ${e.message}.`;
         }
