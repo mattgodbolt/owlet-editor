@@ -340,14 +340,19 @@ canvas.screen-overlay {
     display: none;
   }
 
+  .debug-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 4px;
+  }
+
   .debug-options {
-    float: right;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
     gap: 4px 12px;
-    margin: 0 0 4px 8px;
     color: var(--color-status);
 
     label {
@@ -370,8 +375,6 @@ canvas.screen-overlay {
 
   .debug-vdu {
     display: grid;
-    // Below the options, or its width would change with the length of the status line beside them.
-    clear: right;
     // Cells as wide as the longest text a position, the text cursor or a default-range window can have, with its marker,
     // so a changing value never changes the layout.
     grid-template-columns: repeat(auto-fill, minmax(calc(var(--entry-chars) * 1ch + 2ch), 1fr));
@@ -491,6 +494,171 @@ canvas.screen-overlay {
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
+  }
+
+  .debug-tabs {
+    display: flex;
+    gap: 4px;
+
+    button {
+      height: auto;
+      margin: 0;
+      padding: 2px 8px;
+
+      &[aria-pressed="true"] {
+        background-color: var(--color-highlight);
+      }
+    }
+  }
+
+  // The dump scrolls, rather than the panel, so that the range stays in view.
+  &[data-tab="memory"] {
+    display: flex;
+    flex-direction: column;
+    height: 60%;
+    overflow: hidden;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  #debug-memory {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    button {
+      height: auto;
+      margin: 0;
+      padding: 2px 8px;
+
+      &:disabled {
+        opacity: 0.5;
+      }
+    }
+  }
+
+  .memory-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+
+    input {
+      flex: 1 1 7ch;
+      max-width: 14ch;
+      min-width: 0;
+      margin: 0;
+      font-family: monospace;
+    }
+
+    #memory-view {
+      flex: 1 1 16ch;
+      min-width: 0;
+      max-width: max-content;
+    }
+  }
+
+  #memory-summary {
+    &[data-state="problem"] {
+      color: #f0b060;
+    }
+
+    &[data-state="error"] {
+      color: #e06060;
+    }
+  }
+
+  #memory-result {
+    color: var(--color-status);
+  }
+
+  #memory-shadow {
+    color: #c0a060;
+  }
+
+  #memory-dump {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    font-family: monospace;
+    white-space: pre;
+  }
+
+  .memory-space {
+    position: relative;
+  }
+
+  .memory-rows {
+    position: absolute;
+  }
+
+  .memory-row {
+    height: 18px;
+    line-height: 18px;
+  }
+
+  .memory-address {
+    margin-right: 1ch;
+    color: #bb8844;
+  }
+
+  .memory-text {
+    margin-left: 1ch;
+  }
+
+  .memory-byte {
+    display: inline-block;
+    width: 3ch;
+    text-align: center;
+  }
+
+  .memory-character {
+    display: inline-block;
+    width: 1ch;
+  }
+
+  .memory-byte,
+  .memory-character {
+    color: #999;
+
+    &.in-range {
+      color: #eee;
+      background: rgba(94, 128, 64, 0.45);
+    }
+
+    &[data-byte="0A"] {
+      color: #000;
+      background: #d08020;
+    }
+
+    &[data-byte="0D"] {
+      color: #fff;
+      background: #c04040;
+    }
+
+    &.found {
+      outline: 2px solid #fff;
+      outline-offset: -2px;
+    }
+  }
+}
+
+// The pane is short on a phone, so the memory has all of it, and what is about the screen it hides goes.
+@media (orientation: portrait) {
+  #debugger[data-tab="memory"] {
+    height: 100%;
+    max-height: none;
+
+    .debug-options {
+      display: none;
+    }
   }
 }
 
@@ -714,92 +882,6 @@ input {
   color: var(--color-background);
 }
 
-// The Save memory dialog's range, the bytes it would copy and those that can break a program line.
-#save {
-  .save-range {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 8px;
-
-    input {
-      flex: 1 1 8ch;
-      min-width: 0;
-      max-width: 20ch;
-      margin: 0;
-      font-family: monospace;
-    }
-  }
-
-  #saveView {
-    max-width: 100%;
-  }
-
-  #saveSummary {
-    margin: 8px 0 4px;
-
-    &[data-state="problem"] {
-      color: #8a4400;
-      font-weight: bold;
-    }
-
-    &[data-state="error"] {
-      color: #8a1c1c;
-      font-weight: bold;
-    }
-  }
-
-  #saveProblems button {
-    height: auto;
-    margin: 0 4px 4px 0;
-    padding: 0 6px;
-    font-family: monospace;
-  }
-
-  #savePreview {
-    max-height: 10.5em;
-    overflow-y: auto;
-    margin: 4px 0;
-    font-family: monospace;
-    white-space: nowrap;
-  }
-
-  .save-address {
-    margin-right: 1ch;
-    font-weight: bold;
-  }
-
-  .save-byte {
-    display: inline-block;
-    width: 3ch;
-    text-align: center;
-
-    &[data-byte="0A"] {
-      background: #d08020;
-    }
-
-    &[data-byte="0D"] {
-      background: #c04040;
-      color: #fff;
-    }
-
-    &.found {
-      outline: 2px solid var(--color-background);
-    }
-  }
-
-  #saveText {
-    max-height: 6em;
-    overflow-y: auto;
-    margin: 4px 0 8px;
-    padding: 4px;
-    white-space: pre-wrap;
-    word-break: break-all;
-    color: var(--color-background);
-    background: rgba(0, 0, 0, 0.08);
-  }
-}
-
 .modal-actions {
   display: flex;
   flex-wrap: wrap;
@@ -816,15 +898,6 @@ input {
 .modal-content :focus-visible {
   outline-color: var(--color-background);
   outline-offset: 2px;
-}
-
-@media (orientation: portrait) {
-  #save .modal-content {
-    margin: 4% auto;
-    width: 90%;
-    box-sizing: border-box;
-    padding: 12px;
-  }
 }
 
 /* The Close Button */
@@ -869,7 +942,7 @@ input {
     bottom: 0;
     z-index: 1;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 2px;
     height: 60px;
     box-sizing: content-box;

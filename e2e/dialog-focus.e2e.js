@@ -16,41 +16,21 @@ const Dialogs = [
         title: "#share-title",
         start: "Copy as URL",
     },
-    {
-        name: "Save memory",
-        opener: "Save memory from the emulator",
-        selector: "#save",
-        title: "#save-title",
-        start: "saveStartAddr",
-    },
 ];
 
 const opener = (page, dialog) => page.getByRole("button", {name: dialog.opener});
 
 /** Opens the dialog from its toolbar button, which does nothing until the page has set up. */
-async function openDialog(page, context, baseURL, dialog, beforeOpening = async () => {}) {
+async function openDialog(page, context, baseURL, dialog) {
     await page.route(
         url => url.origin !== new URL(baseURL).origin,
         route => route.fulfill({status: 204, body: ""}),
     );
     await page.goto(link(Program));
-    await beforeOpening(page);
     await expect(async () => {
         await opener(page, dialog).click();
         await expect(page.locator(dialog.selector)).toBeVisible({timeout: 1000});
     }).toPass();
-}
-
-/** Waits for the program to end, as the Debug panel shows, so that nothing is still starting up. */
-async function settle(page) {
-    const debug = page.getByRole("button", {name: "Debug BASIC"});
-    await expect(async () => {
-        await debug.click();
-        await expect(debug).toHaveAttribute("aria-pressed", "true", {timeout: 1000});
-    }).toPass();
-    await expect(page.locator("#debugger .debug-status")).toHaveText("At BASIC's prompt", {
-        timeout: 20000,
-    });
 }
 
 const press = (page, key) => page.keyboard.press(key, {delay: KeyDelay});
@@ -185,37 +165,3 @@ for (const dialog of Dialogs) {
         });
     });
 }
-
-test.describe("Save memory dialog and the emulator (#380)", () => {
-    test("runs the emulator again when it is closed with Escape", async ({
-        page,
-        context,
-        baseURL,
-    }) => {
-        await openDialog(page, context, baseURL, Dialogs[1], settle);
-        await press(page, "Escape");
-        await expect(page.locator("#save")).toBeHidden();
-        await expect.poll(() => page.evaluate(() => window.theEmulator.running)).toBe(true);
-    });
-});
-
-test.describe("Save memory dialog on a touch screen (#380)", () => {
-    test.use({hasTouch: true, isMobile: true});
-    test.setTimeout(60000);
-
-    test("opens and reopens with Cancel focused, so that the keyboard stays down", async ({
-        page,
-        context,
-        baseURL,
-    }) => {
-        const dialog = Dialogs[1];
-        await openDialog(page, context, baseURL, dialog);
-        expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(false);
-        expect(await focused(page, dialog)).toEqual({inside: true, name: "Cancel"});
-        await press(page, "Escape");
-        await expect(page.locator(dialog.selector)).toBeHidden();
-        await opener(page, dialog).tap();
-        await expect(page.locator(dialog.selector)).toBeVisible();
-        expect(await focused(page, dialog)).toEqual({inside: true, name: "Cancel"});
-    });
-});

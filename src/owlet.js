@@ -11,7 +11,7 @@ import "monaco-editor/editor/contrib/codeAction/browser/codeActionContributions"
 import {Emulator} from "./emulator";
 import {BasicDebugger} from "./basic-debugger";
 import {PrinterTab} from "./printer-tab";
-import {SaveMemory} from "./save-memory";
+import {downloadBlob} from "./download";
 import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
@@ -225,7 +225,6 @@ export class OwletEditor {
         });
 
         this.emulator = new Emulator($("#emulator"));
-        this.saveMemory = new SaveMemory(this.emulator);
         this.printerTab = new PrinterTab(this.emulator);
         for (const modal of document.querySelectorAll("dialog.modal")) wrapTab(modal);
         this.emulator.onRunningChange = running => this.showRunning(running);
@@ -641,10 +640,6 @@ export class OwletEditor {
         copyText.value = `${location.origin}/${sound}#${this.toStateString(this.getBasicText())}`;
     }
 
-    save() {
-        this.saveMemory.open();
-    }
-
     abbreviateCode() {
         this.updateEditorText(abbreviateCode(this.getBasicText(), this.dialect), "abbreviate code");
     }
@@ -676,7 +671,6 @@ export class OwletEditor {
 
     closeModal() {
         document.getElementById("share").close();
-        this.saveMemory.close();
     }
 
     codeToTweet() {
@@ -732,23 +726,6 @@ export class OwletEditor {
     async downloadDisc() {
         const program = await this.tokeniser.tokenise(this.getBasicText());
         downloadBlob(new Blob([discImage(program, this.emulator.beeb)]), "owletExport.ssd");
-
-        function downloadBlob(blob, name) {
-            const blobUrl = window.URL.createObjectURL(blob);
-            // Create a link element and click it
-            const link = document.createElement("a");
-            link.href = blobUrl;
-            link.download = name;
-            document.body.appendChild(link);
-            link.dispatchEvent(
-                new MouseEvent("click", {
-                    bubbles: true,
-                    cancelable: true,
-                    view: window,
-                }),
-            );
-            link.remove();
-        }
     }
 
     async openCassette() {
@@ -801,7 +778,6 @@ export class OwletEditor {
             abbreviate: () => this.abbreviateCode(),
             expand: () => this.expandCode(),
             share: () => this.share(),
-            save: () => this.save(),
 
             emulator: () => this.selectView("screen"),
             examples: () => this.selectView("examples"),
@@ -839,7 +815,6 @@ export class OwletEditor {
                 */
                 this.closeModal();
             },
-            copyMem: () => this.saveMemory.copy(),
             closeModal: () => this.closeModal(),
         };
         $("button[data-action]").click(e => actions[e.target.dataset.action]());
