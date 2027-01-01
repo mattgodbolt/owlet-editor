@@ -2,7 +2,7 @@
 
 Owlet's Debug panel in full: what each status means, how the errors that `ON ERROR` handlers took are listed, and how
 Debug works them out from the emulated machine; the Show VDU positions box, which marks the VDU driver's cursors and
-windows on the screen; and the Save memory dialog, which copies bytes from the machine.
+windows on the screen; and the Memory tab, which shows the machine's memory and copies bytes from it.
 The [README](../README.md#debug-watching-basic-run) has the short version; for red in the editor's highlighting, as
 opposed to the Debug panel's red mark, see [highlighting](highlighting.md).
 
@@ -224,19 +224,17 @@ animation frame three `getBoundingClientRect` calls and the comparison of a `JSO
 what it last drew. The small transparent canvas is painted again only when that changes; unticked, nothing is read or
 painted.
 
-## Save memory: copying bytes into a program
+## Memory: browsing it, and copying bytes into a program
 
-The Memory button (the memory chip in the editor's toolbar) copies a range of the emulated machine's memory to the
-clipboard as text that can go in a program line, such as machine code or a data table to keep in a `REM` or a string.
-Each byte is the character BBC BASIC shows it as, with a control code (0 to 31), 127 to 160 and &AD as the character
-256 higher (&0A is U+010A), which is how Owlet takes such bytes in program text. It works whether or not Debug is on, and
-the emulator is paused while the dialog is open, so the bytes it shows are the bytes it copies; it carries on when the
-dialog closes, if it was running before.
+The Memory tab in the Debug panel shows the emulated machine's memory in hex and as text, 16 bytes to a row (8 where the
+panel is too narrow, as on a phone held upright, where the tab also takes the whole pane). It follows the machine on
+every frame as the program runs, stays put while the emulator is paused, and scrolls through all 64K.
+Bytes that are not ASCII text are in blue in the text: &00 is `·`, &FF is `■`, as MODE 7 shows it, and any other is `▫`.
 
-![The Save memory dialog showing 23 bytes a program assembled, with two &0A and two &0D picked out](images/save-memory.png)
+![The Memory tab showing 23 bytes a program assembled, with two &0A and two &0D picked out](images/memory-tab.png)
 
-The range is a start and either an end (`to`, the last byte copied) or a length, each a BASIC numeric expression
-worked out as BBC BASIC would, from the machine's memory as the program left it:
+The boxes above it give a range, which is shaded in the dump: a start and either an end (`to`, the last byte) or a
+length, each a BASIC numeric expression worked out as BBC BASIC would, from the machine's memory as it is now:
 
 - numbers, in decimal or hex: `&1900`, and also `$1900` and `0x1900`;
 - the program's numeric variables, including labels set by the assembler (`D%`, `buf`, `msg`), the resident integers
@@ -247,28 +245,34 @@ worked out as BBC BASIC would, from the machine's memory as the program left it:
 
 So after `DIM D% 99:P%=D%:[...]`, `D%` to `P%-1`, or `D%` length `P%-D%`, is what was assembled. The result is
 truncated to a whole number, and the range must lie in &0000 to &FFFF: one that runs past &FFFF is refused rather
-than wrapped round to &0000. A mistake is shown in place of the bytes, as BASIC would say it (`Start: No such
-variable: Q`), and Copy waits until there is none. It opens on the BASIC program (`PAGE` length `TOP-PAGE`) and then
-keeps the range last given, so after changing and running the program again, the same range is a click away. Return
-in either box copies and Escape closes. The dialog opens with the start box focused when the primary pointer is a mouse
-(`(pointer: fine)`), and with Cancel focused on a touch screen, so that its on-screen keyboard stays down. The touch
-case is tested only with an emulated touch device, not on a real phone.
+than wrapped round to &0000. A mistake is shown as BASIC would say it (`Start: No such variable: Q`), and Copy and Save
+.bin wait until there is none. The range starts as the BASIC program (`PAGE` length `TOP-PAGE`).
 
-Under the range the dialog says how many bytes it covers and how many of them are &0A or &0D, which can break a program
-line, with a button for each of the first twelve that brings it into view. The bytes, up to the first 4096, are shown
-in hex, 16 to a row (8 on a phone held upright), with &0A in orange and &0D in red, and under them the start of the
-text that will be copied.
+The dump goes to the start address when it is typed, and again when Return is pressed in its box. If the start has no
+value yet, as when the program has still to run its `DIM`, the dump goes there as soon as it has one, unless it has been
+scrolled meanwhile. After that it stays where it is, even if the address the start gives moves. So typing an address
+in the start box is also how to go to it, whatever is in the other box.
+
+Under the boxes the tab says how many bytes the range covers and how many of them are &0A (orange in the dump) or &0D
+(red), which can break a program line; Next goes to each in turn.
+
+**Copy** puts the range on the clipboard as text that can go in a program line, such as machine code or a data table to
+keep in a `REM` or a string. Each byte is the character BBC BASIC shows it as, with a control code (0 to 31), 127 to 160
+and &AD as the character 256 higher (&0A is U+010A), which is how Owlet takes such bytes in program text. **Save .bin**
+downloads the bytes as they are. Both take the whole range at one moment, between two frames, so the bytes are
+consistent with each other, but a running program may be part of the way through changing them: pause it first to be
+sure of copying what is shown.
 
 ### Which memory
 
-The menu under the range chooses what is read. **As the program sees it** is the memory a BASIC program reads with `?`
-and `!`, and what the dialog has always copied. The other choices show what is not paged in:
+The menu beside the range chooses what is shown. **As the program sees it** is the memory a BASIC program reads with `?`
+and `!`. The other choices show what is not paged in:
 
 - **Bank N (...)**: a sideways bank at &8000 to &BFFF, named by the ROM in it, such as BASIC or the DFS; banks with
   nothing in them are left out.
 - On the Master 128 only, as the Model B has no shadow RAM: **ANDY** (&8000 to &8FFF), **Main RAM** and **Shadow
   RAM** (both &3000 to &7FFF). In a shadow screen mode such as `MODE 135` the screen is in shadow RAM, while the
-  program reads and writes main RAM at the same addresses, so the dialog says so when the range covers part of the mode's screen
+  program reads and writes main RAM at the same addresses, so the tab says so when the range covers part of the mode's screen
   memory (&7C00 to &7FFF in MODE 7 and `MODE 135`, down to &3000 in a 20K mode) and Shadow RAM is not chosen.
 
 Outside the addresses a choice covers, it reads as the program sees memory. Nothing is read with side effects: a

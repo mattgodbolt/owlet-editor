@@ -84,14 +84,15 @@ starts afresh. Copy puts the text on the clipboard, so a program can write `DATA
 new lines, and any other byte that isn't text is shown as the character the editor uses for it. The last 64K characters
 are kept.
 
-### Save memory: copying bytes into a program
+### Memory: browsing it, and copying bytes into a program
 
-The Memory button (the memory chip in the editor's toolbar) copies bytes from the emulated machine to the clipboard
-as text for a program line, such as machine code or a data table to keep in a `REM`. Give the range as BASIC
-expressions: after assembling with `DIM D% 99:P%=D%:[...]`, `D%` to `P%-1`, or `D%` length `P%-D%`. Before copying, the
-dialog shows the bytes and the text, and picks out each &0A and &0D, which can break a program line, so the code or data
-can be changed to avoid them. On the Master 128 it can also read shadow RAM, where the screen is in a shadow mode. More
-in [docs/debugger.md](docs/debugger.md#save-memory-copying-bytes-into-a-program).
+The Memory tab in the Debug panel shows the emulated machine's memory in hex and as text, live as the program runs, and
+scrolls through all 64K. Give a range as BASIC expressions: after assembling with `DIM D% 99:P%=D%:[...]`, `D%` to
+`P%-1`, or `D%` length `P%-D%`. The dump goes to its start and shades it, and Copy puts its bytes on the clipboard as
+text for a program line, such as machine code or a data table to keep in a `REM`; Save .bin downloads them as a file.
+Each &0A and &0D, which can break a program line, is picked out, so the code or data can be changed to avoid them. The
+sideways ROMs can be looked at too, and on the Master 128 shadow RAM, where the screen is in a shadow mode. More in
+[docs/debugger.md](docs/debugger.md#memory-browsing-it-and-copying-bytes-into-a-program).
 
 ### Loading and saving a file
 
@@ -196,7 +197,7 @@ Then visit http://localhost:8080
 
 ## More documentation
 
-- [docs/debugger.md](docs/debugger.md): the Debug panel and the Save memory dialog in full.
+- [docs/debugger.md](docs/debugger.md): the Debug panel, with its Memory tab, in full.
 - [docs/highlighting.md](docs/highlighting.md): what is red and why, BASIC IV on the Master, and how the highlighter is
   checked against the ROM.
 - [docs/rom-deviations.md](docs/rom-deviations.md): every place Owlet is stricter or more lenient than the ROM on

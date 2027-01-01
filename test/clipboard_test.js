@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {toClipboard} from "../src/save-memory";
+import {toClipboard} from "../src/clipboard";
 
 describe("Copying to the clipboard", () => {
     afterEach(() => {

@@ -13,7 +13,6 @@
         <button data-action="load" aria-label="Load a program from a file" title="Load a BASIC program from a file, plain or tokenised (or drop one on the page)"><i class="fa-solid fa-folder-open"></i><span class="label">Load</span></button>
         <input type="file" id="load-file" aria-label="Program file" hidden>
         <button data-action="save" aria-label="Save the program to a file" title="Save the program to a file, as text"><i class="fa-solid fa-floppy-disk"></i><span class="label">Save</span></button>
-        <button data-action="memory" aria-label="Save memory from the emulator" title="Save memory from the emulator"><i class="fa-solid fa-memory"></i><span class="label">Memory</span></button>
         <button data-action="share" aria-label="Share your code" title="Share your code as a URL, disc or tape image"><i class="fa-solid fa-share-square"></i><span class="label">Share</span></button>
         <button data-action="virtualbeeb" aria-label="Open in the 3D virtual BBC Micro" title="Open in the 3D virtual BBC Micro"><i class="fa-solid fa-vr-cardboard"></i><span class="label">3D</span></button>
     </div>
@@ -57,18 +56,46 @@
             <pre id="printer-paper" role="region" aria-label="Printer output" tabindex="0" hidden></pre>
         </div>
         <div id="debugger" hidden>
-            <div class="debug-options">
-                <label title="Mark the graphics cursor, the previous graphics point, the graphics origin and window, and the text cursor and window on the screen, and list their values"><input type="checkbox" id="show-vdu"> Show VDU positions</label>
-                <button data-action="beam" id="show-beam" aria-pressed="false" title="While the emulator is paused, mark where the CRT beam has got to with a dot: the screen shows this frame down to the beam, and the last frame below it">
-                    <i class="fa-solid fa-crosshairs"></i>
-                    Show beam
-                </button>
+            <div class="debug-bar">
+                <div class="debug-tabs">
+                    <button type="button" data-tab="variables" aria-controls="debug-variables" aria-pressed="true">Variables</button>
+                    <button type="button" data-tab="memory" aria-controls="debug-memory" aria-pressed="false">Memory</button>
+                </div>
+                <div class="debug-options">
+                    <label title="Mark the graphics cursor, the previous graphics point, the graphics origin and window, and the text cursor and window on the screen, and list their values"><input type="checkbox" id="show-vdu"> Show VDU positions</label>
+                    <button data-action="beam" id="show-beam" aria-pressed="false" title="While the emulator is paused, mark where the CRT beam has got to with a dot: the screen shows this frame down to the beam, and the last frame below it">
+                        <i class="fa-solid fa-crosshairs"></i>
+                        Show beam
+                    </button>
+                </div>
             </div>
             <div class="debug-status"></div>
-            <div class="debug-vdu" hidden></div>
-            <div class="debug-handled" hidden></div>
-            <div class="debug-variables"></div>
-            <div class="debug-routines"></div>
+            <div id="debug-variables">
+                <div class="debug-vdu" hidden></div>
+                <div class="debug-handled" hidden></div>
+                <div class="debug-variables"></div>
+                <div class="debug-routines"></div>
+            </div>
+            <div id="debug-memory" hidden>
+                <div class="memory-controls">
+                    <input id="memory-start" type="text" aria-describedby="memory-summary" aria-label="Start address" title="A BASIC expression, such as D%, PAGE+&amp;100 or &amp;1900. Return goes to it" spellcheck="false" autocomplete="off" autocapitalize="off">
+                    <select id="memory-mode" aria-label="Whether the second box is the end address or the length">
+                        <option value="end">to</option>
+                        <option value="length">length</option>
+                    </select>
+                    <input id="memory-second" type="text" aria-describedby="memory-summary" aria-label="End address, or length" title="A BASIC expression, such as P%-1, or for a length P%-D%" spellcheck="false" autocomplete="off" autocapitalize="off">
+                    <button type="button" id="memory-copy" title="Copy the range to the clipboard as text for a program line">Copy</button>
+                    <button type="button" id="memory-save" title="Download the range as a file of bytes">Save .bin</button>
+                    <select id="memory-view" aria-label="Which memory to show"></select>
+                </div>
+                <div>
+                    <span id="memory-summary"></span>
+                    <button type="button" id="memory-next" title="Go to the next &amp;0A or &amp;0D in the range">Next</button>
+                    <span id="memory-result" role="status"></span>
+                </div>
+                <div id="memory-shadow" hidden>The screen is in shadow RAM, which the program does not read at these addresses: choose Shadow RAM to see what is on the screen.</div>
+                <div id="memory-dump" role="region" aria-label="Memory" tabindex="0"><div class="memory-space"><div class="memory-rows"></div></div></div>
+            </div>
         </div>
         <div id="examples">
             <div class="template example" style="cursor: pointer;">
@@ -98,7 +125,7 @@
             <i class="fa-solid fa-fw fa-volume-xmark sound-icon-off"></i><i class="fa-solid fa-fw fa-volume-high sound-icon-on"></i>
             <span id="sound-label">Sound off</span>
         </button>
-        <button data-action="debug" id="debug" aria-pressed="false" aria-label="Debug BASIC" title="Show BASIC's variables under the screen, and the statement it is running in the editor">
+        <button data-action="debug" id="debug" aria-pressed="false" aria-label="Debug BASIC" title="Show BASIC's variables and the machine's memory under the screen, and the statement it is running in the editor">
             <i class="fa-solid fa-bug"></i>
             <span id="debug-label">Debug</span>
         </button>
@@ -138,33 +165,6 @@
             <button data-action="virtualbeeb"><i class="fa-solid fa-vr-cardboard"></i>Virtualbeeb</button>
             <button data-action="archimedes"><i class="fa-solid fa-computer"></i>Archimedes</button>
             <button data-action="closeModal"><i class="fa-solid fa-circle-xmark"></i>Cancel</button>
-        </div>
-    </div>
-
-</dialog>
-
-<!-- Modal Save Pop-Up-->
-<dialog class="modal" id="save" aria-labelledby="save-title">
-    <div class="modal-content">
-        <p id="save-title"><b>Save memory from the emulator (to clipboard)</b></p>
-        <p id="save-content">Give the range as BASIC expressions: <code>D%</code> to <code>P%-1</code>, or <code>PAGE</code> length <code>TOP-PAGE</code>. Hex is <code>&amp;1900</code>, <code>$1900</code> or <code>0x1900</code>, and <code>?</code> and <code>!</code> read memory. The emulator is paused while this is open.</p>
-        <div class="save-range">
-            <input id="saveStartAddr" type="text" aria-label="Start address" spellcheck="false" autocomplete="off" autocapitalize="off">
-            <select id="saveMode" aria-label="Whether the second box is the end address or the length">
-                <option value="end">to</option>
-                <option value="length">length</option>
-            </select>
-            <input id="saveLen" type="text" aria-label="End address, or length" spellcheck="false" autocomplete="off" autocapitalize="off">
-        </div>
-        <select id="saveView" aria-label="Which memory to read"></select>
-        <p id="saveSummary" role="status"></p>
-        <p id="saveShadow" hidden>The screen is in shadow RAM, which the program does not read at these addresses: choose Shadow RAM to copy what is on the screen.</p>
-        <div id="saveProblems"></div>
-        <div id="savePreview" role="region" aria-label="The bytes that will be copied" tabindex="0"></div>
-        <pre id="saveText" role="region" aria-label="The text that will be copied"></pre>
-        <div class="modal-actions">
-            <button id="saveCopy" data-action="copyMem"><i class="fa-solid fa-copy"></i>Copy</button>
-            <button data-action="closeModal" autofocus><i class="fa-solid fa-circle-xmark"></i>Cancel</button>
         </div>
     </div>
 

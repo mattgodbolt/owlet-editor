@@ -1,11 +1,11 @@
 // A range of the emulated machine's memory, given as BASIC expressions, read as the program or the video sees it, and
-// the text the Save memory dialog puts on the clipboard for it.
+// the text the Memory tab puts on the clipboard for it.
 import {readPointers, readResidentIntegers, readVariables} from "jsbeeb/basic";
 import {screenMemory} from "./disc-export";
 import {evaluate, ExpressionError} from "./memory-expression";
 import {owletChar} from "./tokens";
 
-// The views of memory, by the name the dialog has for each; a sideways bank's is its number.
+// The views of memory, by the name the Memory tab has for each; a sideways bank's is its number.
 export const ProgramView = "";
 export const AndyView = "andy";
 export const MainView = "main";
@@ -58,7 +58,7 @@ function bankViews({memory}) {
 }
 
 /**
- * The views of memory the dialog offers on `machine`, as {view, label}: the program's, then each sideways bank
+ * The views of memory the Memory tab offers on `machine`, as {view, label}: the program's, then each sideways bank
  * with a ROM or anything but zeros in it, then on a Master ANDY and the main and shadow RAM.
  */
 export function memoryViews(machine) {
@@ -118,15 +118,21 @@ function evaluateIn(what, text, context) {
     }
 }
 
+/** The address `first` gives with `context` (see evaluate), or an ExpressionError where it does not give one. */
+export function resolveStart(first, context) {
+    const start = evaluateIn("Start", first, context);
+    if (start < 0 || start >= AddressSpace)
+        throw new ExpressionError(`The start, ${hex(start)}, is not an address (&0000 to &FFFF)`);
+    return start;
+}
+
 /**
  * The range {start, end} that `first`, and `second` as the last address or (with `byLength`) the length, give with
  * `context` (see evaluate). Throws an ExpressionError saying what is wrong where they do not give one inside memory.
  */
 export function resolveRange({first, second, byLength}, context) {
-    const start = evaluateIn("Start", first, context);
+    const start = resolveStart(first, context);
     const other = evaluateIn(byLength ? "Length" : "End", second, context);
-    if (start < 0 || start >= AddressSpace)
-        throw new ExpressionError(`The start, ${hex(start)}, is not an address (&0000 to &FFFF)`);
     if (byLength && other < 1) throw new ExpressionError(`The length is ${other}`);
     const end = byLength ? start + other - 1 : other;
     if (end < start) throw new ExpressionError(`The end, ${hex(end)}, is before the start`);

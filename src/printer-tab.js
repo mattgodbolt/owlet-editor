@@ -1,4 +1,4 @@
-import {toClipboard} from "./save-memory";
+import {toClipboard} from "./clipboard";
 import {owletText} from "./tokens";
 
 // The MOS ends a line with LF CR, less the character *FX6 has it keep from the printer: LF at first on a Model B, and

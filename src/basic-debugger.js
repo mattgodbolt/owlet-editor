@@ -1,6 +1,7 @@
 import {editor as monacoEditor, Range} from "monaco-editor/editor/editor.api";
 import ResizeObserver from "resize-observer-polyfill";
 import {BasicWatch} from "./basic-watch";
+import {MemoryTab} from "./memory-tab";
 import {programStatements, statementAt} from "./statement-map";
 import {VduOverlay} from "./vdu-overlay";
 
@@ -92,8 +93,8 @@ function describe(state, range) {
 }
 
 /**
- * Shows what BASIC is doing as the emulator runs: its variables in a panel under the screen, and the statement it is
- * running, or the one an error stopped the program in, marked in the editor. Nothing is read from the machine while it
+ * Shows what BASIC is doing as the emulator runs: its variables, or the machine's memory, in a panel under the screen,
+ * and the statement it is running, or the one an error stopped the program in, marked in the editor. Nothing is read from the machine while it
  * is off.
  */
 export class BasicDebugger {
@@ -121,6 +122,10 @@ export class BasicDebugger {
             document.getElementById("vdu-overlay"),
             this.panel.querySelector(".debug-vdu"),
         );
+        this.memory = new MemoryTab(emulator);
+        this.tabs = [...this.panel.querySelectorAll(".debug-tabs button")];
+        for (const tab of this.tabs)
+            tab.addEventListener("click", () => this.showTab(tab.dataset.tab));
         this.on = false;
         this.screenShown = true;
         this.program = null;
@@ -168,6 +173,18 @@ export class BasicDebugger {
 
     showVdu() {
         this.vdu.show(this.on && this.screenShown && this.vduToggle.checked);
+    }
+
+    /** Shows the `variables` tab, with the rest of what BASIC is doing, or the `memory` tab. */
+    showTab(name) {
+        this.panel.dataset.tab = name;
+        for (const tab of this.tabs) {
+            const chosen = tab.dataset.tab === name;
+            tab.setAttribute("aria-pressed", String(chosen));
+            document.getElementById(tab.getAttribute("aria-controls")).hidden = !chosen;
+        }
+        this.memory.setShown(name === "memory");
+        if (this.on) this.update();
     }
 
     forgetShown() {
@@ -220,6 +237,7 @@ export class BasicDebugger {
         this.showVariables(state.basic ? state : {residents: [], variables: []});
         this.showRoutines(state.basic ? state.routines : []);
         this.vdu.update();
+        this.memory.update(state.basic);
     }
 
     /**
