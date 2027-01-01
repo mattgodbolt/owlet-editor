@@ -31,7 +31,16 @@ const byId = id => document.getElementById(id);
 const noNames = () => undefined;
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const bareHex = (value, digits) => hex(value, digits).slice(1);
-const printable = byte => (byte >= 0x20 && byte < 0x7f ? String.fromCharCode(byte) : ".");
+const isText = byte => byte >= 0x20 && byte < 0x7f;
+
+/** What the text column has for `byte`: nothing that is not ASCII is shown as a character that is. */
+function textFor(byte) {
+    if (isText(byte)) return String.fromCharCode(byte);
+    if (byte === 0) return "·";
+    // As MODE 7 shows it.
+    if (byte === 0xff) return "■";
+    return "▫";
+}
 
 function element(tag, className) {
     const node = document.createElement(tag);
@@ -64,7 +73,8 @@ class Row {
             cell.shown = shown;
             cell.byte.textContent = bareHex(bytes[i], 2);
             cell.byte.title = `${hex(address)}: ${bytes[i]}`;
-            cell.character.textContent = printable(bytes[i]);
+            cell.character.textContent = textFor(bytes[i]);
+            cell.character.classList.toggle("not-text", !isText(bytes[i]));
             for (const node of [cell.byte, cell.character]) {
                 node.classList.toggle("in-range", inRange);
                 node.classList.toggle("found", address === found);

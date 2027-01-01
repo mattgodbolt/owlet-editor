@@ -90,6 +90,10 @@ test.describe("The Memory tab", () => {
         );
         await expect.poll(() => rangeBytes(page)).toBe(Assembled);
         await expect(page.locator('.memory-byte.in-range[data-byte="0D"]')).toHaveCount(2);
+        const text = await page
+            .locator("#memory-dump .memory-character.in-range")
+            .evaluateAll(cells => cells.map(cell => cell.textContent).join(""));
+        expect(text).toBe("▫▫▫▫▫p▫qHello, owl!▫·▫`");
 
         await page.getByRole("button", {name: "Copy"}).click();
         await expect(page.locator("#memory-result")).toHaveText("Copied");

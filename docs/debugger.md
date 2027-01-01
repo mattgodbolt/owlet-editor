@@ -229,6 +229,7 @@ painted.
 The Memory tab in the Debug panel shows the emulated machine's memory in hex and as text, 16 bytes to a row (8 where the
 panel is too narrow, as on a phone held upright, where the tab also takes the whole pane). It follows the machine on
 every frame as the program runs, stays put while the emulator is paused, and scrolls through all 64K.
+Bytes that are not ASCII text are in blue in the text: &00 is `·`, &FF is `■`, as MODE 7 shows it, and any other is `▫`.
 
 ![The Memory tab showing 23 bytes a program assembled, with two &0A and two &0D picked out](images/memory-tab.png)
 
