@@ -226,7 +226,7 @@ painted.
 
 ## Save memory: copying bytes into a program
 
-The Save memory button (the memory chip in the editor's toolbar) copies a range of the emulated machine's memory to the
+The Memory button (the memory chip in the editor's toolbar) copies a range of the emulated machine's memory to the
 clipboard as text that can go in a program line, such as machine code or a data table to keep in a `REM` or a string.
 Each byte is the character BBC BASIC shows it as, with a control code (0 to 31), 127 to 160 and &AD as the character
 256 higher (&0A is U+010A), which is how Owlet takes such bytes in program text. It works whether or not Debug is on, and
