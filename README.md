@@ -86,18 +86,21 @@ are kept.
 
 ### Save memory: copying bytes into a program
 
-The Save memory button (the memory chip in the editor's toolbar) copies bytes from the emulated machine to the clipboard
+The Memory button (the memory chip in the editor's toolbar) copies bytes from the emulated machine to the clipboard
 as text for a program line, such as machine code or a data table to keep in a `REM`. Give the range as BASIC
 expressions: after assembling with `DIM D% 99:P%=D%:[...]`, `D%` to `P%-1`, or `D%` length `P%-D%`. Before copying, the
 dialog shows the bytes and the text, and picks out each &0A and &0D, which can break a program line, so the code or data
 can be changed to avoid them. On the Master 128 it can also read shadow RAM, where the screen is in a shadow mode. More
 in [docs/debugger.md](docs/debugger.md#save-memory-copying-bytes-into-a-program).
 
-### Loading a file
+### Loading and saving a file
 
 The Load button, or dropping a file on the page, replaces the program with the file's, and Ctrl+Z brings the old one
 back. The file can be BASIC as text, or tokenised as `SAVE "MYPROG"` writes it (from a disc image, say, you need to
 extract the file first). Tokens are listed as the BASIC of the chosen machine reads them.
+
+The Save button downloads the program as `program.bas`, a UTF-8 text file that Load reads back as it was. For a file a
+real machine can load, use the Disc button in the Share dialog.
 
 ### Disc export
 

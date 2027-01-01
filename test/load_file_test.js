@@ -1,5 +1,5 @@
 // @vitest-environment node
-import {programFromFile} from "../src/load-file";
+import {programFile, programFromFile} from "../src/load-file";
 import {createTokenisers} from "../src/tokeniser";
 import {BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import Examples from "../src/examples.yaml";
@@ -57,6 +57,18 @@ describe("Loading a file", () => {
 
     it("reads text that starts with a blank line ending in a return as text", async () => {
         expect((await load("\r\nCLS\r\n")).text).toBe("\nCLS");
+    });
+
+    it.each([
+        ["no lines", ""],
+        ["blank lines at the end", "CLS\n\n"],
+        [
+            "control codes, tokens and data newlines",
+            '10 PRINT "\u0181\u010a\u010d"\n20 \u00f1 "hi"',
+        ],
+    ])("reads back what Save writes for a program with %s", async (_, text) => {
+        const file = new Blob([programFile(text)]);
+        expect((await programFromFile(file, ModelBDialect)).text).toBe(text);
     });
 
     it("reads UTF-8, and otherwise a Beeb's own bytes", async () => {

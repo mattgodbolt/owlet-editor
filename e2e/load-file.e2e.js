@@ -1,5 +1,6 @@
 import {expect, test} from "@playwright/test";
 import {Buffer} from "node:buffer";
+import {readFile} from "node:fs/promises";
 
 const lines = page => page.locator(".monaco-editor .view-line");
 const saved = Buffer.from('\r\x00\x0a\x0b \xf1 "HI"\r\xff', "latin1");
@@ -36,6 +37,22 @@ test.describe("Loading a file", () => {
         await expect(lines(page)).toHaveText(['10 PRINT "HI"']);
         await page.keyboard.press("Control+Z");
         await expect(lines(page)).toHaveText(["REM OLD"]);
+    });
+
+    test("that the Save button downloaded, with its indentation", async ({page}) => {
+        const program = "REPEAT\n  CLS\nUNTIL 0\n";
+        await drop(page, "indented.bas", Buffer.from(program));
+        await expect(lines(page)).toHaveText(["REPEAT", "CLS", "UNTIL 0"]);
+        const downloading = page.waitForEvent("download");
+        await page.getByRole("button", {name: "Save the program to a file"}).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toBe("program.bas");
+        const contents = await readFile(await download.path());
+        expect(contents.toString()).toBe(program);
+        await page.getByRole("button", {name: "New program"}).click();
+        await expect(lines(page)).toHaveText([""]);
+        await drop(page, "program.bas", contents);
+        await expect(lines(page)).toHaveText(["REPEAT", "CLS", "UNTIL 0"]);
     });
 
     test("by dropping it on the page", async ({page}) => {

@@ -65,6 +65,9 @@ export async function programFromFile(file, dialect) {
     };
 }
 
+/** What Save writes for the editor's text: its last line is ended, as `programFromFile` expects. */
+export const programFile = text => `${text}\n`;
+
 const carriesFiles = event => event.dataTransfer?.types.includes("Files");
 
 /** Calls `onFile` with a file dropped anywhere on the page, which the browser would otherwise open instead. */

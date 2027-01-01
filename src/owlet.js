@@ -16,7 +16,7 @@ import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
-import {acceptDroppedFiles, programFromFile} from "./load-file";
+import {acceptDroppedFiles, programFile, programFromFile} from "./load-file";
 import {owletText} from "./tokens";
 import {createTokenisers, fitsBasicV, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
@@ -88,6 +88,23 @@ function keepCursorOnScreen(editor) {
             else if (top + cursor.height > bottom) window.scrollBy(0, top + cursor.height - bottom);
         });
     });
+}
+
+function downloadBlob(blob, name) {
+    const blobUrl = window.URL.createObjectURL(blob);
+    // Create a link element and click it
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = name;
+    document.body.appendChild(link);
+    link.dispatchEvent(
+        new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+        }),
+    );
+    link.remove();
 }
 
 export class OwletEditor {
@@ -641,8 +658,11 @@ export class OwletEditor {
         copyText.value = `${location.origin}/${sound}#${this.toStateString(this.getBasicText())}`;
     }
 
-    save() {
-        this.saveMemory.open();
+    /** Downloads the program as text, which Load reads back unchanged. */
+    saveProgram() {
+        // Not getBasicText(), which loses the indentation.
+        const text = this.editor.getModel().getLinesContent().join("\n");
+        downloadBlob(new Blob([programFile(text)]), "program.bas");
     }
 
     abbreviateCode() {
@@ -732,23 +752,6 @@ export class OwletEditor {
     async downloadDisc() {
         const program = await this.tokeniser.tokenise(this.getBasicText());
         downloadBlob(new Blob([discImage(program, this.emulator.beeb)]), "owletExport.ssd");
-
-        function downloadBlob(blob, name) {
-            const blobUrl = window.URL.createObjectURL(blob);
-            // Create a link element and click it
-            const link = document.createElement("a");
-            link.href = blobUrl;
-            link.download = name;
-            document.body.appendChild(link);
-            link.dispatchEvent(
-                new MouseEvent("click", {
-                    bubbles: true,
-                    cancelable: true,
-                    view: window,
-                }),
-            );
-            link.remove();
-        }
     }
 
     async openCassette() {
@@ -801,7 +804,8 @@ export class OwletEditor {
             abbreviate: () => this.abbreviateCode(),
             expand: () => this.expandCode(),
             share: () => this.share(),
-            save: () => this.save(),
+            save: () => this.saveProgram(),
+            memory: () => this.saveMemory.open(),
 
             emulator: () => this.selectView("screen"),
             examples: () => this.selectView("examples"),
