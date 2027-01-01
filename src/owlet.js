@@ -92,19 +92,11 @@ function keepCursorOnScreen(editor) {
 
 function downloadBlob(blob, name) {
     const blobUrl = window.URL.createObjectURL(blob);
-    // Create a link element and click it
+    // Never added to the page, so nothing else there sees the click.
     const link = document.createElement("a");
     link.href = blobUrl;
     link.download = name;
-    document.body.appendChild(link);
-    link.dispatchEvent(
-        new MouseEvent("click", {
-            bubbles: true,
-            cancelable: true,
-            view: window,
-        }),
-    );
-    link.remove();
+    link.click();
 }
 
 export class OwletEditor {
