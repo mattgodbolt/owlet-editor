@@ -77,12 +77,12 @@
             </div>
             <div id="debug-memory" hidden>
                 <div class="memory-controls">
-                    <input id="memory-start" type="text" aria-label="Start address" title="A BASIC expression, such as D%, PAGE+&amp;100 or &amp;1900. Return goes to it" spellcheck="false" autocomplete="off" autocapitalize="off">
+                    <input id="memory-start" type="text" aria-describedby="memory-summary" aria-label="Start address" title="A BASIC expression, such as D%, PAGE+&amp;100 or &amp;1900. Return goes to it" spellcheck="false" autocomplete="off" autocapitalize="off">
                     <select id="memory-mode" aria-label="Whether the second box is the end address or the length">
                         <option value="end">to</option>
                         <option value="length">length</option>
                     </select>
-                    <input id="memory-second" type="text" aria-label="End address, or length" title="A BASIC expression, such as P%-1, or for a length P%-D%" spellcheck="false" autocomplete="off" autocapitalize="off">
+                    <input id="memory-second" type="text" aria-describedby="memory-summary" aria-label="End address, or length" title="A BASIC expression, such as P%-1, or for a length P%-D%" spellcheck="false" autocomplete="off" autocapitalize="off">
                     <button type="button" id="memory-copy" title="Copy the range to the clipboard as text for a program line">Copy</button>
                     <button type="button" id="memory-save" title="Download the range as a file of bytes">Save .bin</button>
                     <select id="memory-view" aria-label="Which memory to show"></select>

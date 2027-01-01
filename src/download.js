@@ -14,4 +14,5 @@ export function downloadBlob(blob, name) {
         }),
     );
     link.remove();
+    window.URL.revokeObjectURL(blobUrl);
 }
