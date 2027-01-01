@@ -94,11 +94,14 @@ Each &0A and &0D, which can break a program line, is picked out, so the code or 
 sideways ROMs can be looked at too, and on the Master 128 shadow RAM, where the screen is in a shadow mode. More in
 [docs/debugger.md](docs/debugger.md#memory-browsing-it-and-copying-bytes-into-a-program).
 
-### Loading a file
+### Loading and saving a file
 
 The Load button, or dropping a file on the page, replaces the program with the file's, and Ctrl+Z brings the old one
 back. The file can be BASIC as text, or tokenised as `SAVE "MYPROG"` writes it (from a disc image, say, you need to
 extract the file first). Tokens are listed as the BASIC of the chosen machine reads them.
+
+The Save button downloads the program as `program.bas`, a UTF-8 text file that Load reads back as it was. For a file a
+real machine can load, use the Disc button in the Share dialog.
 
 ### Disc export
 
@@ -112,7 +115,9 @@ shadow mode, load it in the matching non-shadow mode instead (`MODE 1` for `MODE
 
 ## Share your creations with the BBC Micro Bot Mastodon community
 
-* One button tweet to share code (not yet updated for Mastodon)
+* Post a program: copy it from the editor, paste it into a new Mastodon post and add `#bbcmicrobot`. Add a rocket or
+  clapperboard emoji for the 3 hour run time. [#393](https://github.com/mattgodbolt/owlet-editor/issues/393) is about
+  making this easier.
 * Automatic code golfing tools - byte token encode/decode
 
 ## Highlighting: what red means

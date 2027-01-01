@@ -16,7 +16,7 @@ import {wrapTab} from "./wrap-tab";
 import Examples from "./examples.yaml";
 import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
-import {acceptDroppedFiles, programFromFile} from "./load-file";
+import {acceptDroppedFiles, programFile, programFromFile} from "./load-file";
 import {owletText} from "./tokens";
 import {createTokenisers, fitsBasicV, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
@@ -640,6 +640,13 @@ export class OwletEditor {
         copyText.value = `${location.origin}/${sound}#${this.toStateString(this.getBasicText())}`;
     }
 
+    /** Downloads the program as text, which Load reads back unchanged. */
+    saveProgram() {
+        // Not getBasicText(), which loses the indentation.
+        const text = this.editor.getModel().getLinesContent().join("\n");
+        downloadBlob(new Blob([programFile(text)]), "program.bas");
+    }
+
     abbreviateCode() {
         this.updateEditorText(abbreviateCode(this.getBasicText(), this.dialect), "abbreviate code");
     }
@@ -778,6 +785,7 @@ export class OwletEditor {
             abbreviate: () => this.abbreviateCode(),
             expand: () => this.expandCode(),
             share: () => this.share(),
+            save: () => this.saveProgram(),
 
             emulator: () => this.selectView("screen"),
             examples: () => this.selectView("examples"),
