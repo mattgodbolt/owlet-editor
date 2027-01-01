@@ -172,12 +172,17 @@ test.describe("The Memory tab", () => {
         context,
         baseURL,
     }) => {
-        const program = "10 REPEAT:!&70=!&70+1:UNTIL FALSE";
+        const program = [
+            "10 T%=TIME:!&70=0",
+            "20 REPEAT:?&70=(?&70+1)AND7:IF TIME>T%+300 THEN ?&72=13",
+            "30 UNTIL FALSE",
+        ].join("\n");
         const problems = await open(page, context, baseURL, program, {runsOn: true});
         await setRange(page, "&70", "length", "4");
         await expect(summary(page)).toHaveText(/^4 bytes, &0070 to &0073/);
         const first = await rangeBytes(page);
         await expect.poll(() => rangeBytes(page)).not.toBe(first);
+        await expect(summary(page)).toHaveText(/1 x &0D can break/, {timeout: 20000});
         await page.locator("#play-pause").click();
         await expect.poll(() => page.evaluate(() => window.theEmulator.running)).toBe(false);
         const nextFrames = () =>

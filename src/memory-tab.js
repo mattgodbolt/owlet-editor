@@ -24,6 +24,8 @@ const NarrowRowBytes = 8;
 // What a row of 16 takes in characters: the address, three for each byte, one for each in the text, and the gaps.
 const WideRowCharacters = 71;
 const RowsBeforeFound = 2;
+// A tenth of a second of the machine running: reading a range as big as 64K on every frame would slow the page.
+const RecountCycles = 200000;
 
 const byId = id => document.getElementById(id);
 const noNames = () => undefined;
@@ -94,6 +96,8 @@ export class MemoryTab {
         this.basic = false;
         this.range = null;
         this.found = null;
+        // What the summary was last counted for.
+        this.counted = null;
         this.rows = [];
         this.rowBytes = WideRowBytes;
         this.rowHeight = 0;
@@ -197,10 +201,11 @@ export class MemoryTab {
                 },
                 context,
             );
-            this.describe();
+            if (this.recountDue()) this.describe();
         } catch (e) {
             if (!(e instanceof ExpressionError)) throw e;
             this.range = null;
+            this.counted = null;
             this.nextButton.hidden = true;
             this.showSummary(e.message, "error");
         }
@@ -220,6 +225,20 @@ export class MemoryTab {
 
     rangeBytes() {
         return readRange(this.beeb, this.view.value, this.range);
+    }
+
+    /** Whether the range is not the one last counted, or its bytes may have changed since and it is time to look. */
+    recountDue() {
+        const {beeb, counted, range, view} = this;
+        const same =
+            counted?.beeb === beeb &&
+            counted.view === view.value &&
+            counted.start === range.start &&
+            counted.end === range.end;
+        const ran = same ? Math.abs(beeb.cycles - counted.cycles) : 0;
+        if (same && ran < (this.emulator.running ? RecountCycles : 1)) return false;
+        this.counted = {...range, beeb, view: view.value, cycles: beeb.cycles};
+        return true;
     }
 
     describe() {
