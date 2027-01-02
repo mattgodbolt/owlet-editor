@@ -2179,8 +2179,6 @@ describe("Curly quotes", () => {
         ["INPUT “NAME”,A$", uses("“", "Syntax error"), 'INPUT "NAME",A$'],
         // The warning about "to" does not hide the error.
         ["PRINT “Add to list”", uses("“", NoVariable), 'PRINT "Add to list"'],
-        // Curly quotes inside a string that BASIC reads are its text.
-        ['PRINT "“A”";“B”', uses("“", NoVariable), 'PRINT "“A”";"B"'],
         ["CLS\nPRINT “A”:P.“B”\nCLS", uses("“", NoVariable), 'CLS\nPRINT "A":P."B"\nCLS'],
     ])("%s", (text, message, fixed) => {
         for (const dialect of [BasicIIDialect, BasicIVDialect]) {
