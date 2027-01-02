@@ -15,7 +15,7 @@ import {
     screenIsShadow,
 } from "../src/memory-range";
 import {evaluate, ExpressionError} from "../src/memory-expression";
-import {createTokenisers, tokeniserFor} from "../src/tokeniser";
+import {tokeniserFor} from "../src/tokeniser";
 import {Machines} from "../src/machines";
 import {owletText} from "../src/tokens";
 import {tokeniseBasicII} from "../src/tokeniser";
@@ -59,8 +59,7 @@ async function ran(machine, lines) {
     const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    const tokenisers = await createTokenisers();
-    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(lines.join("\n")), {
+    installBasic(tokeniserFor(testMachine.model).tokenise(lines.join("\n")), {
         readByte: address => testMachine.memory.peek(address),
         writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });

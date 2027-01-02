@@ -1,5 +1,5 @@
 import {AudioState, createAudio, createBeeb, findModel, KeyLayout} from "jsbeeb/web";
-import {installBasic} from "jsbeeb/basic";
+import {installBasic, readPointers} from "jsbeeb/basic";
 import {keyCodes} from "jsbeeb/keymap";
 import ResizeObserver from "resize-observer-polyfill";
 import Snapshot from "./snapshot";
@@ -321,8 +321,12 @@ export class Emulator {
         this.timer();
     }
 
+    /**
+     * Boots the machine and runs the program on it, or leaves it at the prompt if the program does not fit. Returns
+     * how many bytes there are for a program, or null if the machine was not there to say.
+     */
     async runProgram(tokenised) {
-        if (!this.ready || this.rebuilding) return;
+        if (!this.ready || this.rebuilding) return null;
         const {beeb} = this;
         beeb.pause();
         beeb.reset({hard: true});
@@ -330,15 +334,20 @@ export class Emulator {
         this.cyclesBefore = -beeb.cycles;
         await beeb.run(this.beebMachine.startCycles);
         // The machine may have been replaced meanwhile, and the program is not the new one's to run.
-        if (beeb !== this.beeb) return;
+        if (beeb !== this.beeb) return null;
         this.onProgramStart?.();
-        installBasic(tokenised, {
-            readByte: beeb.memory.peek,
-            writeByte: (address, value) => beeb.memory.write(address, [value]),
-        });
-        this.writeToKeyboardBuffer("RUN\r");
+        const {page, himem} = readPointers(beeb.memory.peek);
+        const room = himem - page;
+        if (tokenised.length <= room) {
+            installBasic(tokenised, {
+                readByte: beeb.memory.peek,
+                writeByte: (address, value) => beeb.memory.write(address, [value]),
+            });
+            this.writeToKeyboardBuffer("RUN\r");
+        }
         if (this.running) beeb.start();
         else this.start();
+        return room;
     }
 
     clearPrinter() {

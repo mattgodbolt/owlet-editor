@@ -2,7 +2,7 @@
 import {describe, expect, it} from "vitest";
 import {findModel} from "jsbeeb";
 import {
-    createTokenisers,
+    firstLineBeyond,
     fitsBasicV,
     lineFits,
     tokeniseBasicII,
@@ -21,9 +21,8 @@ const bytesOf = (text, dialect) =>
 
 describe("Tokeniser", () => {
     it("should choose the tokeniser of the machine's BASIC", () => {
-        const tokenisers = {master: {name: "BASIC IV"}, b: {name: "BASIC II"}};
-        expect(tokeniserFor(tokenisers, {isMaster: false})).toBe(tokenisers.b);
-        expect(tokeniserFor(tokenisers, {isMaster: true})).toBe(tokenisers.master);
+        expect(lineBytes(tokeniserFor({isMaster: false}).tokenise("EDIT"))).toBe("45 44 49 54");
+        expect(lineBytes(tokeniserFor({isMaster: true}).tokenise("EDIT"))).toBe("ce");
     });
 
     it("should tokenise each line as BASIC II does", () => {
@@ -71,7 +70,7 @@ describe("Tokeniser", () => {
     it.each(["B", "Master"])(
         "should keep the blank lines inside a program, but not those at its end, on a %s",
         async machine => {
-            const tokeniser = tokeniserFor(await createTokenisers(), findModel(machine));
+            const tokeniser = tokeniserFor(findModel(machine));
             const bare = number => `0d 00 ${number} 04`;
             expect(hex(tokeniser.tokenise("\n\nEND\n\n \n"))).toBe(
                 `${bare("0a")} ${bare("14")} 0d 00 1e 05 e0 0d ff`,
@@ -83,7 +82,7 @@ describe("Tokeniser", () => {
     it.each(["B", "Master"])(
         "should refuse a program with a line numbered above 32767 on a %s",
         async machine => {
-            const tokeniser = tokeniserFor(await createTokenisers(), findModel(machine));
+            const tokeniser = tokeniserFor(findModel(machine));
             const cases = [
                 ["10 PRINT\n32767 END", null],
                 ["10 PRINT\n32768 END\n20 END", 32768],
@@ -119,6 +118,20 @@ describe("Tokeniser", () => {
         const program = lines => `${"P.\n\n".repeat(lines - 1)}10 END`;
         expect(fitsBasicV(program(6527))).toBe(true);
         expect(fitsBasicV(program(6528))).toBe(false);
+    });
+
+    it("should find the line that the room for the program runs out at", () => {
+        // Lines of 7, 5 and 6 bytes, then 2 for the end of the program.
+        const program = tokeniseBasicII('P."a\nEND\nREMx');
+        expect(program.length).toBe(7 + 5 + 6 + 2);
+        for (const [room, line] of [
+            [0, 1],
+            [6, 1],
+            [7, 2],
+            [12, 3],
+            [19, 3],
+        ])
+            expect(firstLineBeyond(program, room), `${room} bytes`).toBe(line);
     });
 
     it("should judge whether a line fits by its length, not its number", () => {

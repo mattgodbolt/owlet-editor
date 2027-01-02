@@ -1,4 +1,3 @@
-import {createTokeniser} from "jsbeeb/basic";
 import {BasicIVDialect, ModelBDialect} from "./parser/dialect";
 import {romBytes} from "./parser/lexer";
 import {tokeniseLines} from "./parser/highlight";
@@ -8,7 +7,8 @@ export const MaxLineNumber = 32767;
 // The Archimedes' BASIC V takes only a line number whose top byte is &FF for the end of the program.
 const MaxBasicVLineNumber = 0xfeff;
 const MaxTokenisedLength = 251;
-const NonAscii = /[\u0080-\uffff]/;
+// What is in place of the high byte of a line number after the last line.
+const ProgramEnd = 0xff;
 /** The step between the numbers the tokenisers give lines that have none, each the line's place in the text times it. */
 export const ImplicitLineNumberStep = 10;
 
@@ -29,12 +29,6 @@ function numberBlankLines(text) {
             return line.trim() ? line : `${number}`;
         })
         .join("\n");
-}
-
-// jsbeeb's tokeniser runs the Master's BASIC IV ROM, so a Model B's program is tokenised by the parser's BASIC II
-// lexer, which lexfuzz checks against the B's own ROM, and the highlighter's reading of COLOR.
-export function tokeniseBasicII(text) {
-    return tokeniseAs(text, ModelBDialect);
 }
 
 function tokeniseAs(text, dialect) {
@@ -59,19 +53,9 @@ function tokeniseAs(text, dialect) {
     return `${result}\r\xff`;
 }
 
-/** Both machines' tokenisers, to choose between with `tokeniserFor`; only the Master's needs to load ROMs. */
-export async function createTokenisers() {
-    const rom = await createTokeniser();
-    // The ROM reads a token byte as any other character, so tokenises what follows a REM, DATA or PROC token and leaves
-    // the line number after a GOTO token as digits. Text with tokens in it, as "Shrink" leaves it, needs the lexer.
-    const master = {
-        tokenise: text =>
-            NonAscii.test(text)
-                ? tokeniseAs(text, BasicIVDialect)
-                : rom.tokenise(numberBlankLines(text)),
-    };
-    return {master, b: {tokenise: tokeniseBasicII}};
-}
+// The parser's lexer, which lexfuzz checks against each machine's own ROM, and the highlighter's reading of COLOR.
+export const tokeniseBasicII = text => tokeniseAs(text, ModelBDialect);
+const tokeniseBasicIV = text => tokeniseAs(text, BasicIVDialect);
 
 /** Whether a line on its own is short enough to tokenise, whatever its line number. */
 export function lineFits(tokeniser, line) {
@@ -95,5 +79,20 @@ export function fitsBasicV(text) {
 }
 
 /** The tokeniser of the BASIC that the model runs. */
-export const tokeniserFor = (tokenisers, model) =>
-    model.isMaster ? tokenisers.master : tokenisers.b;
+export const tokeniserFor = model => ({
+    tokenise: model.isMaster ? tokeniseBasicIV : tokeniseBasicII,
+});
+
+/**
+ * Which line of the tokenised program, counting from 1, is the first that does not end within its first `room` bytes;
+ * the last where only the program's end marker does not.
+ */
+export function firstLineBeyond(tokenised, room) {
+    let line = 0;
+    let end = 0;
+    while (end <= room && tokenised.charCodeAt(end + 1) !== ProgramEnd) {
+        end += tokenised.charCodeAt(end + 3);
+        ++line;
+    }
+    return line;
+}

@@ -94,6 +94,8 @@ text alone, apart from the statement being typed (below).
   above 32767. `LIST`, `DELETE`, `AUTO` and `RENUMBER` are not marked, and a `TRACE` is not marked as missing, as
   their numbers need not be lines. A reference on the line the cursor is on is not marked as missing until the cursor
   leaves it, or the text has been left alone for three seconds.
+- **Too big to run**: Run marks the line at which the room between `PAGE` and `HIMEM` runs out, if the program does not
+  fit there once tokenised, and leaves the machine at its prompt rather than overwriting its screen.
 - **Line numbers follow the edits of a program without them**: the editor numbers such a program 10, 20, 30... and
   rewrites each `GOTO`, `GOSUB`, `THEN`, `ELSE` and `RESTORE` as lines are added and removed. A `TRACE` limit that is
   not a line keeps its place between the same two lines (the number just above the one below it). A reference to a

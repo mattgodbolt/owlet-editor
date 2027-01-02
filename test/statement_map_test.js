@@ -4,7 +4,7 @@ import {describe, expect, it} from "vitest";
 import {findModel} from "jsbeeb";
 import {programStatements, statementAt} from "../src/statement-map";
 import {dialectFor, ModelBDialect} from "../src/parser/dialect";
-import {createTokenisers, tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
+import {tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
 import Examples from "../src/examples.yaml";
 
 // The lines of a tokenised program as {number, bytes}.
@@ -104,7 +104,6 @@ describe("programStatements", () => {
     });
 
     it("tokenises each line as each machine's tokeniser does", async () => {
-        const tokenisers = await createTokenisers();
         const programs = [
             ...Examples.examples.filter(example => example.basic).map(example => example.basic),
             [
@@ -121,7 +120,7 @@ describe("programStatements", () => {
             const model = findModel(machine);
             for (const text of programs) {
                 const program = programStatements(text.split("\n"), dialectFor(model));
-                const tokenised = tokeniserFor(tokenisers, model).tokenise(
+                const tokenised = tokeniserFor(model).tokenise(
                     text
                         .split("\n")
                         .map(line => line.trimStart())
