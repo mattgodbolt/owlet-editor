@@ -165,12 +165,6 @@ function completions(assembling, dialect) {
 
 const CurlyQuotes = /[\u201c\u201d]/g;
 const isCurlyQuote = token => token.kind === "punct" && token.text.search(CurlyQuotes) === 0;
-// A string in straight quotes, which may hold curly ones, or one with a curly quote at either end or both.
-const StringInAnyQuotes = /"[^"]*"|[\u201c\u201d][^"\u201c\u201d]*["\u201c\u201d]?/g;
-const straightenQuotes = line =>
-    line.replace(StringInAnyQuotes, string =>
-        string.startsWith('"') ? string : string.replace(CurlyQuotes, '"'),
-    );
 
 const AnotherArgument = "a comma or a closing )";
 
@@ -293,7 +287,7 @@ export class Recogniser {
         failure.fix = {
             start: 0,
             end: source.length,
-            text: straightenQuotes(source),
+            text: source.replace(CurlyQuotes, '"'),
             title: 'Replace curly quotes with "',
         };
         throw failure;
