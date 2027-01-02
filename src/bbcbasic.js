@@ -8,6 +8,7 @@ import {lexLine} from "./parser/lexer";
 import {BasicVFixCode, relativeMoveWarnings} from "./parser/basic-v";
 import {problemMessage} from "./problem-messages";
 import {
+    CurlyQuoteCode,
     ForeignOperators,
     SpaceBeforeKeywordCode,
     SpacedKeywords,
@@ -207,7 +208,7 @@ export const codeActionProviderFor = dialect => ({
                 const at = {...atStart, startColumn: column, endColumn: column};
                 return quickFix(model, marker, "Insert 0, before the argument", at, "0,");
             }
-            if (marker.code === BasicVFixCode) {
+            if (marker.code === BasicVFixCode || marker.code === CurlyQuoteCode) {
                 const {start, end, text, title} = marker.fix;
                 const at = {...marker, startColumn: start + 1, endColumn: end + 1};
                 return quickFix(model, marker, title, at, text);
@@ -275,6 +276,7 @@ const QuickFixCodes = new Set([
     SpaceBeforeKeywordCode,
     ZeroBeforeGcolArgumentCode,
     BasicVFixCode,
+    CurlyQuoteCode,
     CapitaliseRegisterCode,
     CapitaliseMnemonicCode,
 ]);
@@ -320,12 +322,15 @@ export function getSyntaxMarkers(text, dialect, cursorLine = 0, typingAt = null,
     );
     return programProblems(recognisers).flatMap(problem => {
         const {line, start, end, unfinished, code, fix} = problem;
-        // An empty span is just after its last token, which a warning on that token covers.
-        const covered = warnings[line - 1].some(warning =>
-            start === end
-                ? warning.start < start && start <= warning.end
-                : warning.start < end && start < warning.end,
-        );
+        // An empty span is just after its last token, which a warning on that token covers. A warning about a word inside
+        // curly quotes does not say what is wrong with them.
+        const covered =
+            code !== CurlyQuoteCode &&
+            warnings[line - 1].some(warning =>
+                start === end
+                    ? warning.start < start && start <= warning.end
+                    : warning.start < end && start < warning.end,
+            );
         if (covered || (unfinished && line === cursorLine && line !== shownLine)) return [];
         const {lexer, tokens} = recognisers[line - 1];
         const before = tokens.filter(token => token.kind !== "white" && token.end <= start);

@@ -12,6 +12,7 @@ import {BasicVFixCode, basicVFix, basicVOperator} from "./basic-v.js";
 const MaxDepth = 64;
 export const SpaceBeforeKeywordCode = "space-before-keyword";
 const IgnoredInOnListCode = "ignored-in-on-list";
+export const CurlyQuoteCode = "curly-quote";
 export const ZeroBeforeGcolArgumentCode = "zero-before-gcol-argument";
 export const SpacedKeywords = [
     "TO",
@@ -162,6 +163,15 @@ function completions(assembling, dialect) {
     return CompletionWords.get(key);
 }
 
+const CurlyQuotes = /[\u201c\u201d]/g;
+const isCurlyQuote = token => token.kind === "punct" && token.text.search(CurlyQuotes) === 0;
+// A string in straight quotes, which may hold curly ones, or one with a curly quote at either end or both.
+const StringInAnyQuotes = /"[^"]*"|[\u201c\u201d][^"\u201c\u201d]*["\u201c\u201d]?/g;
+const straightenQuotes = line =>
+    line.replace(StringInAnyQuotes, string =>
+        string.startsWith('"') ? string : string.replace(CurlyQuotes, '"'),
+    );
+
 const AnotherArgument = "a comma or a closing )";
 
 // What may follow the cursor on a line being typed for the line to be read as ending at the cursor: closing brackets,
@@ -272,6 +282,21 @@ export class Recogniser {
         code = undefined,
     ) {
         throw new Failure(message, token, unfinished, this.peek(), explanation, code);
+    }
+
+    // Fails at a curly quote where a string could stand, with the quick fix that straightens those of the line.
+    failAtCurlyQuote(message) {
+        const token = this.peek();
+        const {source} = this.lexer;
+        const explanation = `BASIC uses " for literal strings, not ${token.text}`;
+        const failure = new Failure(message, token, false, token, explanation, CurlyQuoteCode);
+        failure.fix = {
+            start: 0,
+            end: source.length,
+            text: straightenQuotes(source),
+            title: 'Replace curly quotes with "',
+        };
+        throw failure;
     }
 
     // Fails where something other than what `wanted` names stands.
@@ -1091,6 +1116,7 @@ export class Recogniser {
             this.type = type;
             return true;
         }
+        if (isCurlyQuote(token)) this.failAtCurlyQuote("No such variable");
         if (token.kind !== "keyword" || isStatementKeyword(token.kw))
             this.fail(
                 this.operandError(token),
@@ -1247,6 +1273,7 @@ export class Recogniser {
             if (this.separator("'", ",", ";") || this.printItem()) continue;
             if (this.atEnd()) return;
             const prompt = this.peek();
+            if (isCurlyQuote(prompt)) this.failAtCurlyQuote("Syntax error");
             // A prompt, SPC or TAB( could stand here too.
             if (prompt.kind !== "string") this.variable(undefined, null);
             else if (prompt.closed) this.next();
