@@ -55,6 +55,28 @@ test.describe("Loading a file", () => {
         await expect(lines(page)).toHaveText(["REPEAT", "CLS", "UNTIL 0"]);
     });
 
+    test("saving again releases the last download", async ({page}) => {
+        const save = async () => {
+            const downloading = page.waitForEvent("download");
+            await page.getByRole("button", {name: "Save the program to a file"}).click();
+            return (await downloading).url();
+        };
+        const readable = url =>
+            page.evaluate(
+                url =>
+                    fetch(url).then(
+                        () => true,
+                        () => false,
+                    ),
+                url,
+            );
+        const first = await save();
+        expect(await readable(first)).toBe(true);
+        const second = await save();
+        expect(await readable(first)).toBe(false);
+        expect(await readable(second)).toBe(true);
+    });
+
     test("by dropping it on the page", async ({page}) => {
         const url = page.url();
         await drop(page, "prog.bas", Buffer.from("CLS\nEND\n"));
