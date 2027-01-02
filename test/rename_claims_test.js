@@ -2,7 +2,7 @@
 import {describe, expect, it} from "vitest";
 import {MachineSession} from "jsbeeb/machine-session";
 import {installBasic} from "jsbeeb/basic";
-import {createTokenisers, tokeniserFor} from "../src/tokeniser";
+import {tokeniserFor} from "../src/tokeniser";
 import {Machines} from "../src/machines";
 import {blankDisc} from "./blank_disc";
 
@@ -15,7 +15,7 @@ async function bootedMachine(machine) {
     const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    return {testMachine, tokenisers: await createTokenisers()};
+    return {testMachine};
 }
 
 // What the machine prints for a command, up to the prompt that follows it.
@@ -34,9 +34,9 @@ async function command({testMachine}, text) {
 }
 
 async function program(booted, lines) {
-    const {testMachine, tokenisers} = booted;
+    const {testMachine} = booted;
     await command(booted, "NEW");
-    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(lines.join("\n")), {
+    installBasic(tokeniserFor(testMachine.model).tokenise(lines.join("\n")), {
         readByte: address => testMachine.memory.peek(address),
         writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });

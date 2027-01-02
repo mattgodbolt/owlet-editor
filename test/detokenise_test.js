@@ -1,10 +1,10 @@
 // @vitest-environment node
-import {createTokenisers, tokeniseBasicII} from "../src/tokeniser";
+import {tokeniseBasicII, tokeniserFor} from "../src/tokeniser";
 import {detokenise, forEachBasicLine, partialDetokenise} from "../src/detokenise";
 import {BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import {expandCode} from "../src/expand-code";
 import Examples from "../src/examples.yaml";
-import {beforeAll, describe, it} from "vitest";
+import {describe, it} from "vitest";
 import assert from "assert";
 
 describe("Detokenisation", () => {
@@ -214,8 +214,7 @@ describe("Shrink and empty lines", () => {
 });
 
 describe("Shrink on a Master", () => {
-    let master;
-    beforeAll(async () => ({master} = await createTokenisers()));
+    const master = tokeniserFor({isMaster: true});
 
     it.each([
         "REM PLOT",

@@ -1,30 +1,29 @@
 // @vitest-environment node
+import {findModel} from "jsbeeb";
 import {programFile, programFromFile} from "../src/load-file";
-import {createTokenisers} from "../src/tokeniser";
+import {tokeniserFor} from "../src/tokeniser";
 import {BasicIVDialect, ModelBDialect} from "../src/parser/dialect";
 import Examples from "../src/examples.yaml";
-import {beforeAll, describe, expect, it} from "vitest";
+import {describe, expect, it} from "vitest";
 
 const bytes = text => Uint8Array.from(text, c => c.charCodeAt(0));
 const load = text => programFromFile(new Blob([bytes(text)]), ModelBDialect);
 
 describe("Loading a file", () => {
-    let tokenisers;
-    beforeAll(async () => (tokenisers = await createTokenisers()));
-
     it.each([
-        ["b", ModelBDialect],
-        ["master", BasicIVDialect],
+        ["B", ModelBDialect],
+        ["Master", BasicIVDialect],
     ])("lists a saved program so that it saves as the same bytes (%s)", async (name, dialect) => {
+        const tokeniser = tokeniserFor(findModel(name));
         const programs = [
             ...Examples.examples.filter(e => e.basic).map(e => e.basic),
             '10MODE7:PRINT"\u0081Red":GOTO10\n20DATA a,\u0184\n30\n40IFTIME>0THEN10ELSEPRINTERR OR1',
             '10PRINT"\u010a":DATA\u010a\n20REM\u010a',
         ];
         for (const program of programs) {
-            const saved = tokenisers[name].tokenise(program);
+            const saved = tokeniser.tokenise(program);
             const {text, note} = await programFromFile(new Blob([bytes(saved)]), dialect);
-            expect(tokenisers[name].tokenise(text)).toBe(saved);
+            expect(tokeniser.tokenise(text)).toBe(saved);
             expect(note).toBeUndefined();
         }
     });

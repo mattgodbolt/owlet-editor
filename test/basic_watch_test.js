@@ -4,7 +4,7 @@ import {MachineSession} from "jsbeeb/machine-session";
 import {basicRom, installBasic, LanguageRomNumber, lineHolding, readPointers} from "jsbeeb/basic";
 import {BasicWatch} from "../src/basic-watch";
 import {programStatements, statementAt} from "../src/statement-map";
-import {createTokenisers, tokeniserFor} from "../src/tokeniser";
+import {tokeniserFor} from "../src/tokeniser";
 import {dialectFor} from "../src/parser/dialect";
 import {Machines} from "../src/machines";
 import {blankDisc} from "./blank_disc";
@@ -31,9 +31,8 @@ async function statementsRun(machine) {
     const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    const tokenisers = await createTokenisers();
     const text = Program.map(line => line.trimStart()).join("\n");
-    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(text), {
+    installBasic(tokeniserFor(testMachine.model).tokenise(text), {
         readByte: address => testMachine.memory.peek(address),
         writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
@@ -67,11 +66,11 @@ async function bootedMachine(machine) {
     const testMachine = new MachineSession(machine);
     await testMachine.initialise();
     await testMachine.runFor(Machines[machine].startCycles);
-    return {testMachine, tokenisers: await createTokenisers()};
+    return {testMachine};
 }
 
-async function run({testMachine, tokenisers}, lines) {
-    installBasic(tokeniserFor(tokenisers, testMachine.model).tokenise(lines.join("\n")), {
+async function run({testMachine}, lines) {
+    installBasic(tokeniserFor(testMachine.model).tokenise(lines.join("\n")), {
         readByte: address => testMachine.memory.peek(address),
         writeByte: (address, value) => testMachine.memory.write(address, [value]),
     });
@@ -364,7 +363,7 @@ describe("BasicWatch running line", () => {
                     CallReturn,
                 );
                 installBasic(
-                    tokeniserFor(booted.tokenisers, testMachine.model).tokenise(
+                    tokeniserFor(testMachine.model).tokenise(
                         // Long enough for the typing of RUN to be over before the FN returns.
                         "FOR I%=1 TO 2000:NEXT:X=FNa+GET\nEND\nDEF FNa=1",
                     ),
@@ -1773,13 +1772,10 @@ async function watching(machine, lines) {
     const booted = await bootedMachine(machine);
     const watch = new BasicWatch();
     watch.read(booted.testMachine);
-    installBasic(
-        tokeniserFor(booted.tokenisers, booted.testMachine.model).tokenise(lines.join("\n")),
-        {
-            readByte: address => booted.testMachine.memory.peek(address),
-            writeByte: (address, value) => booted.testMachine.memory.write(address, [value]),
-        },
-    );
+    installBasic(tokeniserFor(booted.testMachine.model).tokenise(lines.join("\n")), {
+        readByte: address => booted.testMachine.memory.peek(address),
+        writeByte: (address, value) => booted.testMachine.memory.write(address, [value]),
+    });
     await booted.testMachine.type("RUN");
     return {booted, watch};
 }
@@ -1930,7 +1926,7 @@ describe("BasicWatch waits", () => {
             it("says the program waits for Shift when the watch starts in the middle of the wait", async () => {
                 const booted = await bootedMachine(machine);
                 installBasic(
-                    tokeniserFor(booted.tokenisers, booted.testMachine.model).tokenise(
+                    tokeniserFor(booted.testMachine.model).tokenise(
                         "VDU14:FOR L=1 TO 50:PRINT L:NEXT",
                     ),
                     {

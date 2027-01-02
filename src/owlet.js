@@ -18,7 +18,7 @@ import {abbreviateCode, expandCode} from "./expand-code";
 import {partialDetokenise} from "./detokenise";
 import {acceptDroppedFiles, programFile, programFromFile} from "./load-file";
 import {owletText} from "./tokens";
-import {createTokenisers, fitsBasicV, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
+import {firstLineBeyond, fitsBasicV, lineFits, programLineCount, tokeniserFor} from "./tokeniser";
 import {encode} from "base2048";
 import "./owlet-editor.less";
 import {
@@ -62,6 +62,8 @@ const TweetMaximum = 500;
 const StateVersion = 1;
 const SyntaxMarkerDelayMs = 500;
 const IdleRecheckMs = 3000;
+// The owner of the markers for what stopped the program when it was last run.
+const RunMarkers = "updateProgram";
 
 function defaultLineNumber(line) {
     return line * 10;
@@ -114,7 +116,6 @@ export class OwletEditor {
         $("#version").append(
             build.url ? $("<a>").attr("href", build.url).text(build.label) : build.label,
         );
-        this.tokenisers = null;
         this.fileLoads = 0;
         this.onChangeHandler = onChangeHandler;
         this.onMachineChangeHandler = onMachineChangeHandler;
@@ -338,8 +339,9 @@ export class OwletEditor {
         monacoEditor.setModelMarkers(model, "syntax", withoutCodes(syntax));
         monacoEditor.setModelMarkers(model, "lineNumbers", lineNumbers);
         const warnings = getWarnings(text, this.dialect);
-        const summary = problemCount({syntax, lineNumbers, warnings});
-        const [first] = [...syntax, ...lineNumbers, ...warnings].sort(
+        const running = monacoEditor.getModelMarkers({resource: model.uri, owner: RunMarkers});
+        const summary = problemCount({syntax, lineNumbers, running, warnings});
+        const [first] = [...syntax, ...lineNumbers, ...running, ...warnings].sort(
             (a, b) => a.startLineNumber - b.startLineNumber || a.startColumn - b.startColumn,
         );
         this.problems
@@ -553,9 +555,9 @@ export class OwletEditor {
             .join("\n");
     }
 
-    /** The tokeniser of the chosen machine's BASIC, or null until they are created at startup. */
+    /** The tokeniser of the chosen machine's BASIC. */
     get tokeniser() {
-        return this.tokenisers && tokeniserFor(this.tokenisers, this.emulator.model);
+        return tokeniserFor(this.emulator.model);
     }
 
     tryGetTokenisedText() {
@@ -566,11 +568,25 @@ export class OwletEditor {
         }
     }
 
-    updateProgram() {
+    async updateProgram() {
         const tokenised = this.tryGetTokenisedText();
+        const model = this.editor.getModel();
         const markers = [];
         if (tokenised) {
-            this.emulator.runProgram(tokenised);
+            const version = model.getVersionId();
+            const room = await this.emulator.runProgram(tokenised);
+            // The program may have been edited meanwhile, and its lines be elsewhere.
+            if (room !== null && tokenised.length > room && model.getVersionId() === version) {
+                const lineNumber = firstLineBeyond(tokenised, room);
+                markers.push({
+                    severity: MarkerSeverity.Error,
+                    message: `The program is too big to run: it is ${tokenised.length} bytes once tokenised and there is room for ${room}, which runs out at this line (BASIC: No room)`,
+                    startLineNumber: lineNumber,
+                    startColumn: 1,
+                    endLineNumber: lineNumber,
+                    endColumn: model.getLineMaxColumn(lineNumber),
+                });
+            }
         } else {
             // Try and find the lines that are too long. The line number markers show any numbered too high.
             const numLines = this.editor.getModel().getLineCount();
@@ -587,7 +603,8 @@ export class OwletEditor {
                 }
             }
         }
-        monacoEditor.setModelMarkers(this.editor.getModel(), "updateProgram", markers);
+        monacoEditor.setModelMarkers(model, RunMarkers, markers);
+        this.showSyntaxMarkers();
     }
 
     updateStatus(basicText) {
@@ -662,8 +679,7 @@ export class OwletEditor {
     }
 
     expandCode() {
-        // The tokeniser is created asynchronously at startup; until it exists nothing can be judged, so expand as before.
-        const fits = line => !this.tokeniser || lineFits(this.tokeniser, line);
+        const fits = line => lineFits(this.tokeniser, line);
         this.updateEditorText(expandCode(this.getBasicText(), this.dialect, fits), "expand code");
     }
 
@@ -779,8 +795,6 @@ export class OwletEditor {
 
     async initialise(initialState) {
         await this.emulator.initialise();
-
-        this.tokenisers = await createTokenisers();
 
         const {sound} = this.emulator;
         sound.onChange = state => this.showSound(state);
