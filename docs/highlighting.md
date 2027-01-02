@@ -86,6 +86,9 @@ text alone, apart from the statement being typed (below).
   only BASIC IV's assembler has (`BRA`, `CLR`, `DEA`, `INA`, `PHX`, `PHY`, `PLX`, `PLY`, `STZ`, `TRB` and `TSB`, found
   by trying every three-letter word on both ROMs) is said to be a BASIC IV instruction when BASIC II stops at it,
   naming just the mnemonic. Suggested by Olly Betts on #291 and #311.
+  A curly quote (U+201C or U+201D) where a string could stand also has a fix, which straightens those on the line except
+  inside a string that already has straight quotes. It is marked even where a warning covers the same text, as one
+  does for the `to` of `PRINT “Add to list”`. Suggested by Olly Betts on #511.
 - **Line number markers**: after the same delay, an error squiggle on a `GOTO`, `GOSUB`, `THEN`,
   `ELSE` (and so `ON ... GOTO` lists) or `RESTORE` that names a line the program does not have (BASIC's `No such line`),
   and on any line number above 32767, which BASIC cannot have: a program with such a line does not run. That includes a line without a number that the editor would number above 32767, in a program of over

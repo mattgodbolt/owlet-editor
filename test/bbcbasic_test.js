@@ -2164,6 +2164,39 @@ describe("Quick fix for a BASIC V statement", () => {
     });
 });
 
+describe("Curly quotes", () => {
+    const uses = (quote, rom) =>
+        `BASIC uses " for literal strings, not ${quote}${rom ? ` (BASIC: ${rom})` : ""}`;
+    const NoVariable = "No such variable";
+    it.each([
+        ["PRINT“HELLO”", uses("“", NoVariable), 'PRINT"HELLO"'],
+        ["PRINT ”HELLO”", uses("”", NoVariable), 'PRINT "HELLO"'],
+        ['PRINT “HELLO"', uses("“", NoVariable), 'PRINT "HELLO"'],
+        ["A$=“A”+“B”", uses("“", NoVariable), 'A$="A"+"B"'],
+        ["A$=LEFT$(“AB”,1)", uses("“", NoVariable), 'A$=LEFT$("AB",1)'],
+        ["OSCLI“FX15”", uses("“", NoVariable), 'OSCLI"FX15"'],
+        ["PRINT FNa(“X”)", uses("“", null), 'PRINT FNa("X")'],
+        ["INPUT “NAME”,A$", uses("“", "Syntax error"), 'INPUT "NAME",A$'],
+        // The warning about "to" does not hide the error.
+        ["PRINT “Add to list”", uses("“", NoVariable), 'PRINT "Add to list"'],
+        // Curly quotes inside a string that BASIC reads are its text.
+        ['PRINT "“A”";“B”', uses("“", NoVariable), 'PRINT "“A”";"B"'],
+        ["CLS\nPRINT “A”:P.“B”\nCLS", uses("“", NoVariable), 'CLS\nPRINT "A":P."B"\nCLS'],
+    ])("%s", (text, message, fixed) => {
+        for (const dialect of [BasicIIDialect, BasicIVDialect]) {
+            const [marker] = getSyntaxMarkers(text, dialect);
+            assert.strictEqual(marker.severity, MarkerSeverity.Error);
+            assert.strictEqual(marker.message, message);
+            assert.deepStrictEqual(fixes(text, dialect)[0], ['Replace curly quotes with "', fixed]);
+            assert.deepStrictEqual(getSyntaxMarkers(fixed, dialect), []);
+        }
+    });
+    it.each(["“HELLO”", "READ “A”", "A“B”=1", 'PRINT "“A”"', "REM “A”", "DATA “A”"])(
+        "%s should offer no fix, as no string is missing its quotes",
+        text => assert.deepStrictEqual(fixes(text, ModelBDialect), []),
+    );
+});
+
 describe("BASIC V operators", () => {
     const accepts = (operator, does, rom) =>
         `BASIC V accepts ${operator}, which ${does}; BASIC II and IV have no such operator${rom ? ` (BASIC: ${rom})` : ""}`;
